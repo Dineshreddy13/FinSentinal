@@ -50,3 +50,24 @@
 - **Context**: Milestone 4 persists normalized news/disclosures from GDELT GKG and official NSE/RBI RSS feeds without persisting NSE market prices and without adding background schedulers or message brokers.
 - **Decision**: Model five PostgreSQL tables (`news_sources`, `news_items`, `news_item_entities`, `ingestion_runs`, `ingestion_checkpoints`) with UTC timestamps, unique constraints on `stable_id` and `(source_id, external_id)`, and `COALESCE`-preserving `ON CONFLICT DO UPDATE` upserts so `first_seen_at_utc` and existing non-null metadata are never overwritten by sparse updates. Wrap batch persistence in nested savepoints so failed batches roll back cleanly without advancing checkpoints, and retry GDELT GKG HTTP `404` with at most one bounded manifest refresh.
 - **Consequences**: Repeated manual ingestion runs remain strictly idempotent, failed batches are recoverable on re-run, and NSE market-price persistence remains disabled.
+
+## ADR-009: Defer Primary Market-Data Persistence After Alpha Vantage Evaluation
+- **Status**: Accepted
+- **Context**: Milestone 5 evaluated Alpha Vantage (`RELIANCE.BSE`, `INFY.BSE`, `TCS.BSE`) as a candidate free market-data provider alongside existing NSE MCP (`RELIANCE`, `INFY`, `TCS`).
+- **Decision**: Retain `AlphaVantageAdapter` strictly as an optional feasibility/cross-check adapter behind `MarketDataProvider` without adopting it as FinSentinel's primary daily NIFTY 50 risk data source or adding price-persistence tables.
+- **Rationale**:
+  1. `TIME_SERIES_DAILY_ADJUSTED` is Premium-only; free endpoints are capped at 25 requests/day (educational unlimited allowance is not automatic).
+  2. Indian coverage uses `.BSE` tickers whose closes cannot be assumed identical to NSE closes (live BSE vs. NSE price comparison remains unverified without an authenticated key).
+  3. Weekly data (~52 obs/year) masks intra-week risk and weakens daily covariance/VaR estimates.
+  4. Alpha Vantage Terms of Service Section 2(a) restrict default access to private, individual, non-commercial use without institutional/multi-user redistribution rights, and NSE MCP retention permissions also remain unresolved.
+- **Consequences**: No market-price database schemas are added; both NSE MCP and Alpha Vantage remain non-persistent until explicit academic/institutional licensing is secured.
+
+## ADR-010: Deterministic Financial Event Intelligence, Fingerprinting & Conservative Entity Resolution
+- **Status**: Accepted
+- **Context**: Milestone 6 transforms persisted news items into deduplicated, evidence-backed financial events without LLMs, FinBERT, embeddings, or speculative severity scores.
+- **Decision**:
+  1. Model six PostgreSQL tables (`entities`, `entity_aliases`, `financial_events`, `event_entities`, `event_evidence`, `news_item_processing_states`) with UTC timestamps and per-item `extraction_version` tracking for incremental reprocessing.
+  2. Resolve entities strictly via exact and normalized alias matching (`EntityResolver`), tagging shared group tokens (e.g., `"Tata"`, `"HDFC"`, `"Bajaj"`) as `ambiguous` and unmapped companies as `unresolved` with `needs_review=True` rather than using fuzzy matching.
+  3. Compute `event_fingerprint` as SHA-256 over `extraction_version | event_category | utc_date_bucket | sorted_entity_scope | sorted_matched_terms` so duplicate reports of the same event merge into `event_evidence` while distinct events for the same company on the same day stay separate.
+  4. Separate `extraction_confidence` from `factual_certainty` (`official_regulatory_disclosure` vs. `unverified_media_report`).
+- **Consequences**: Extraction is reproducible, auditable, and idempotent; entities outside the initial seed registry require manual review or seed expansion until future milestones.

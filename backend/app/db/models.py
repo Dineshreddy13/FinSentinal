@@ -174,3 +174,179 @@ class IngestionCheckpoint(Base):
     )
 
     source: Mapped["NewsSource"] = relationship(back_populates="checkpoint")
+
+
+class Entity(Base):
+    """Canonical financial entity (company, regulator, or market index)."""
+
+    __tablename__ = "entities"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    canonical_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    canonical_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    ticker: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
+    exchange: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    entity_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    sector: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
+    industry: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+    updated_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+
+    aliases: Mapped[list["EntityAlias"]] = relationship(
+        back_populates="entity", cascade="all, delete-orphan"
+    )
+
+
+class EntityAlias(Base):
+    """Exact or normalized alias mapping for canonical entities."""
+
+    __tablename__ = "entity_aliases"
+    __table_args__ = (
+        UniqueConstraint("entity_id", "normalized_alias", name="uq_entity_aliases_entity_norm"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    entity_id: Mapped[int] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    alias_text: Mapped[str] = mapped_column(String(255), nullable=False)
+    normalized_alias: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    alias_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    is_ambiguous: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+    entity: Mapped["Entity"] = relationship(back_populates="aliases")
+
+
+class FinancialEvent(Base):
+    """Deduplicated structured financial event derived from persisted news."""
+
+    __tablename__ = "financial_events"
+    __table_args__ = (
+        UniqueConstraint("event_fingerprint", name="uq_financial_events_fingerprint"),
+        Index("ix_financial_events_category_date", "event_category", "event_date_utc"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    taxonomy_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    extraction_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    event_category: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    headline: Mapped[str] = mapped_column(Text, nullable=False)
+    event_date_utc: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=True
+    )
+    first_seen_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+    last_updated_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+    extraction_confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    factual_certainty: Mapped[str] = mapped_column(String(64), nullable=False)
+    resolution_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    needs_review: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
+    review_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evidence_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+    event_entities: Mapped[list["EventEntity"]] = relationship(
+        back_populates="event", cascade="all, delete-orphan"
+    )
+    evidences: Mapped[list["EventEvidence"]] = relationship(
+        back_populates="event", cascade="all, delete-orphan"
+    )
+
+
+class EventEntity(Base):
+    """Entity relationship role and resolution record linked to a financial event."""
+
+    __tablename__ = "event_entities"
+    __table_args__ = (
+        UniqueConstraint(
+            "event_id",
+            "normalized_mention",
+            "relationship_role",
+            name="uq_event_entities_event_mention_role",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("financial_events.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    entity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("entities.id", ondelete="RESTRICT"), index=True, nullable=True
+    )
+    mention_text: Mapped[str] = mapped_column(String(255), nullable=False)
+    normalized_mention: Mapped[str] = mapped_column(String(255), nullable=False)
+    resolution_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    relationship_role: Mapped[str] = mapped_column(String(64), nullable=False)
+    candidate_entity_keys: Mapped[str | None] = mapped_column(Text, nullable=True)
+    match_method: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+    event: Mapped["FinancialEvent"] = relationship(back_populates="event_entities")
+    entity: Mapped["Entity | None"] = relationship()
+
+
+class EventEvidence(Base):
+    """News-article evidence supporting a deduplicated financial event."""
+
+    __tablename__ = "event_evidence"
+    __table_args__ = (
+        UniqueConstraint("event_id", "news_item_id", name="uq_event_evidence_event_news_item"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("financial_events.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    news_item_id: Mapped[int] = mapped_column(
+        ForeignKey("news_items.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    evidence_title: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    matched_terms: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_attribution: Mapped[str] = mapped_column(String(255), nullable=False)
+    published_at_utc: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    extraction_confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    factual_certainty: Mapped[str] = mapped_column(String(64), nullable=False)
+    extracted_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+    event: Mapped["FinancialEvent"] = relationship(back_populates="evidences")
+    news_item: Mapped["NewsItem"] = relationship()
+
+
+class NewsItemProcessingState(Base):
+    """Tracks deterministic extraction state, version, and failures per news item."""
+
+    __tablename__ = "news_item_processing_states"
+    __table_args__ = (
+        UniqueConstraint("news_item_id", name="uq_news_item_processing_states_news_item_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    news_item_id: Mapped[int] = mapped_column(
+        ForeignKey("news_items.id", ondelete="CASCADE"), nullable=False
+    )
+    extraction_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    events_extracted_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    error_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    processed_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )

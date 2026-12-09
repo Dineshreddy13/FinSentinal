@@ -49,6 +49,29 @@ This document records the external data sources integrated in FinSentinel, obser
 - **Role**: Optional query-based recent news search (`GDELTDocAdapter` at `https://api.gdeltproject.org/api/v2/doc/doc`).
 - **Constraints**: ~3-month rolling window, `maxrecords <= 250`, strict 1-request-per-5s rate limit (`429` without `Retry-After` header), and boolean `OR` terms must be wrapped in `(...)`. Enforces `GDELT_MIN_INTERVAL_SECONDS=5.5`.
 
+## 5. Alpha Vantage (Evaluated Feasibility Candidate — Optional / Non-Primary)
+
+- **Role**: Temporary evaluation adapter (`AlphaVantageAdapter` at `https://www.alphavantage.co/query`) implementing `MarketDataProvider` for BSE-suffixed Indian equities (`RELIANCE.BSE`, `INFY.BSE`, `TCS.BSE`), kept optional and **non-persistent**. See [PROVIDER_FEASIBILITY_ALPHA_VANTAGE.md](./PROVIDER_FEASIBILITY_ALPHA_VANTAGE.md) for the full Milestone 5 report.
+- **Tier & Rate Limits**:
+  - Free endpoints (`TIME_SERIES_DAILY`, `TIME_SERIES_WEEKLY`, `TIME_SERIES_WEEKLY_ADJUSTED`, `GLOBAL_QUOTE`, `SYMBOL_SEARCH`) are capped at **25 requests/day** and **5 requests/minute** (`ALPHA_VANTAGE_MIN_INTERVAL_SECONDS=12.5`).
+  - `TIME_SERIES_DAILY_ADJUSTED` is **Premium-only**.
+  - Educational/open-source unlimited request allowance requires explicit verification/approval from Alpha Vantage and cannot be assumed.
+- **Cross-Exchange & Granularity Findings**:
+  - Live BSE vs. NSE cross-exchange price comparison remains **unverified** because `ALPHA_VANTAGE_API_KEY` was not configured (`demo` data is excluded from cross-exchange comparisons). BSE and NSE prices must never be mixed silently because they represent separate exchange order books, liquidity pools, and closing auctions.
+  - Weekly bars (~52 obs/year) are insufficient for primary daily portfolio-risk modeling (`VaR`/`ES`, rolling covariance).
+  - `GLOBAL_QUOTE` provides date-only precision (`latest trading day`) and Meta Data hardcodes `"US/Eastern"` even for `.BSE` tickers.
+- **Licensing / ToS Restrictions (`terms_of_service/`, reviewed `2026-12-09`)**:
+  - Default license is restricted to **private, individual, non-commercial use** (Section 2(a)); institutional/corporate use, multi-user dashboards, redistribution, or public AI apps require written/commercial licensing.
+
+## 6. Financial Event Intelligence Extraction Baseline (Milestone 6)
+
+- **Deterministic Baseline Only**: Events are extracted from persisted `news_items` using a versioned keyword/phrase + GKG-theme rule taxonomy (`TAXONOMY_VERSION="1.0.0"`, `EXTRACTION_VERSION="1.0.0"`), without LLMs, FinBERT, or embeddings.
+- **Conservative Entity Resolution**: Uses exact and normalized alias matching (`EntityResolver`) with explicit `resolved`, `ambiguous`, and `unresolved` states; fuzzy guessing is disallowed.
+- **Limitations**:
+  - Initial canonical seed covers 24 entities (representative NIFTY 50 companies plus RBI and SEBI); non-seeded companies (e.g., smaller NSE-listed issuers in live RSS feeds) are explicitly recorded as `unresolved` with `needs_review=True` rather than silently assigned.
+  - Rule-based extraction can miss nuanced phrasing outside the current 12-category rule table and emits no event when no rule matches.
+  - `extraction_confidence` reflects rule-matching signal strength (`0.45`–`0.99`) and is kept strictly separate from `factual_certainty` (`official_regulatory_disclosure` vs. `unverified_media_report`).
+
 ## Mandatory Compliance & Usage Rules
 1. **No NSE website scraping** and **no scraping of full RSS article pages**.
 2. **No assumed rights / no unauthorized NSE persistence**: Do not persist or redistribute NSE market data until permissions are verified.

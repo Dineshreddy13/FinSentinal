@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     nse_mcp_cmmkt_url: str = "https://mcp.nseindia.in/cmmkt/mcp"
     gdelt_doc_api_url: str = "https://api.gdeltproject.org/api/v2/doc/doc"
     gdelt_gkg_lastupdate_url: str = "https://data.gdeltproject.org/gdeltv2/lastupdate.txt"
+    alpha_vantage_base_url: str = "https://www.alphavantage.co/query"
+    alpha_vantage_api_key: SecretStr | None = None
+    alpha_vantage_min_interval_seconds: float = Field(default=12.5, ge=0)
 
     # Shared provider resilience controls
     provider_timeout_seconds: float = Field(default=20.0, gt=0)

@@ -10,6 +10,7 @@ Welcome to the documentation for **FinSentinel**, an academic multi-agent financ
 | [REQUIREMENTS.md](./REQUIREMENTS.md) | Functional boundaries, non-functional requirements, and Milestone 0 scope. |
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | System components, layering rules, repository structure, and timestamp policy. |
 | [DATA_SOURCES.md](./DATA_SOURCES.md) | Candidate external data sources, usage constraints, and compliance boundaries. |
+| [PROVIDER_FEASIBILITY_ALPHA_VANTAGE.md](./PROVIDER_FEASIBILITY_ALPHA_VANTAGE.md) | Milestone 5 Alpha Vantage feasibility evaluation, BSE/NSE comparison, and ToS review. |
 | [DECISIONS.md](./DECISIONS.md) | Architecture Decision Records (ADRs) capturing key technical choices. |
 | [PROJECT_STATUS.md](./PROJECT_STATUS.md) | Current milestone progress, verification results, and open issues. |
 

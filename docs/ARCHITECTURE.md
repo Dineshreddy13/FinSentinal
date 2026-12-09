@@ -38,6 +38,7 @@ The backend follows a strict domain-oriented modular layout so responsibilities 
    - `market_data/`: Replaceable `MarketDataProvider` protocol, Pydantic v2 models (`HistoricalOHLCVSeries`, `MarketQuote`, `MCPServerTools`), and `NSEMarketDataMCPAdapter` using the official `mcp` Python SDK over Streamable HTTP.
    - `news/`: Replaceable `NewsProvider` protocol, shared `NewsArticle` / `GKGTone` / `RSSFeedResult` models, URL canonicalization and `stable_id` deduplication (`dedup.py`), incremental `GDELTGKGAdapter` (`lastupdate.txt` + MD5 verification), `OfficialRSSAdapter` (NSE & RBI feeds), and optional `GDELTDocAdapter`.
    - `backend/app/services/trading_calendar.py`: Official 2026 NSE equity holiday and special trading session calendar distinguishing scheduled closures from missing trading sessions.
+   - `backend/app/services/entity_resolution.py`, `event_taxonomy.py`, `event_extraction.py`, `event_processing.py`: Deterministic financial event intelligence engine resolving entities conservatively (`resolved`/`ambiguous`/`unresolved`), classifying news across 12 extensible categories, deduplicating events via `event_fingerprint`, and tracking per-item processing state/version (`news_item_processing_states`).
 
 ## Repository Structure
 
@@ -83,14 +84,20 @@ FinSentinal/
 │   │   │   └── health.py
 │   │   ├── services/
 │   │   │   ├── data_quality.py
+│   │   │   ├── entity_resolution.py
+│   │   │   ├── event_extraction.py
+│   │   │   ├── event_processing.py
+│   │   │   ├── event_taxonomy.py
 │   │   │   ├── health.py
 │   │   │   ├── news_ingestion.py
+│   │   │   ├── provider_feasibility.py
 │   │   │   └── trading_calendar.py
 │   │   └── integrations/
 │   │       ├── __init__.py
 │   │       ├── common.py
 │   │       ├── market_data/
 │   │       │   ├── __init__.py
+│   │       │   ├── alpha_vantage.py
 │   │       │   ├── base.py
 │   │       │   ├── models.py
 │   │       │   └── nse_mcp.py
@@ -103,12 +110,16 @@ FinSentinal/
 │   │           ├── models.py
 │   │           └── rss.py
 │   ├── scripts/
+│   │   ├── evaluate_alphavantage.py
 │   │   ├── ingest_news.py
+│   │   ├── process_events.py
 │   │   ├── smoke_milestone3.py
 │   │   ├── smoke_providers.py
 │   │   └── validate_providers.py
 │   └── tests/
+│       ├── test_alpha_vantage_and_feasibility.py
 │       ├── test_data_quality.py
+│       ├── test_event_intelligence.py
 │       ├── test_gdelt_adapter.py
 │       ├── test_gdelt_gkg_adapter.py
 │       ├── test_health.py
