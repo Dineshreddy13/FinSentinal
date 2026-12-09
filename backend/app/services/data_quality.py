@@ -54,6 +54,8 @@ class HistoricalValidationResult(BaseModel):
     holidays_observed_count: int = 0
     observed_holidays_sample: list[date] = Field(default_factory=list)
     special_sessions_count: int = 0
+    missing_special_sessions_count: int = 0
+    missing_special_sessions_sample: list[date] = Field(default_factory=list)
     missing_trading_session_count: int = 0
     missing_trading_sessions_sample: list[date] = Field(default_factory=list)
     is_chronological: bool = True
@@ -264,6 +266,10 @@ def _validate_ohlcv_bars(
             holidays_observed_count=cal_report.observed_holidays_count,
             observed_holidays_sample=[h.holiday_date for h in cal_report.observed_holidays[:15]],
             special_sessions_count=cal_report.special_sessions_count,
+            missing_special_sessions_count=len(cal_report.missing_special_sessions),
+            missing_special_sessions_sample=[
+                s.session_date for s in cal_report.missing_special_sessions[:15]
+            ],
             missing_trading_session_count=cal_report.missing_trading_sessions_count,
             missing_trading_sessions_sample=cal_report.missing_trading_sessions[:15],
             is_chronological=is_chronological,

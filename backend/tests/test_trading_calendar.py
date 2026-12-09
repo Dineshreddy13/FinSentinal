@@ -72,6 +72,18 @@ def test_calendar_distinguishes_holidays_from_missing_trading_sessions() -> None
     assert report_gap.missing_trading_sessions_count == 1
     assert report_gap.missing_trading_sessions == [date(2026, 10, 1)]
 
+    # 2026-11-08 Muhurat Trading special session absent must NOT count as missing regular session
+    report_muhurat = cal.analyze_coverage(
+        date(2026, 11, 6),
+        date(2026, 11, 11),
+        present_dates={date(2026, 11, 6), date(2026, 11, 9), date(2026, 11, 11)},
+    )
+    assert report_muhurat.observed_holidays_count == 1  # 2026-11-10 Diwali-Balipratipada
+    assert report_muhurat.special_sessions_count == 1
+    assert len(report_muhurat.missing_special_sessions) == 1
+    assert report_muhurat.missing_special_sessions[0].session_date == date(2026, 11, 8)
+    assert report_muhurat.missing_trading_sessions_count == 0
+
 
 def test_historical_validation_passes_when_only_official_holidays_absent() -> None:
     now = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
@@ -135,3 +147,37 @@ def test_historical_validation_passes_when_only_official_holidays_absent() -> No
     assert res.holidays_observed_count == 6
     assert set(PREVIOUSLY_REPORTED_MISSING_WEEKDAYS) == set(res.observed_holidays_sample)
     assert res.missing_trading_session_count == 0
+    assert res.missing_special_sessions_count == 0
+
+    # Even if 2026-11-08 (Sunday Muhurat) is absent from Bhavcopy, regular session gaps remain 0
+    bars_without_muhurat = [b for b in bars if b.trading_date != date(2026, 11, 8)]
+
+    class _ProviderNoMuhurat(_Provider):
+        async def get_historical_ohlcv(
+            self,
+            symbol: str,
+            *,
+            months: int = 1,
+            end_date: str = "today",
+        ):
+            return HistoricalOHLCVSeries(
+                symbol=symbol,
+                from_date=expected_days[0],
+                to_date=expected_days[-1],
+                trading_days=len(bars_without_muhurat),
+                bars=bars_without_muhurat,
+                next_end_date=None,
+                retrieved_at_utc=now,
+            )
+
+    res2, _, _ = asyncio.run(
+        validate_nse_historical_six_months(
+            _ProviderNoMuhurat(),
+            ("RELIANCE",),
+            fail_on_missing_sessions=True,
+        )
+    )
+    assert res2[0].passed is True
+    assert res2[0].missing_trading_session_count == 0
+    assert res2[0].missing_special_sessions_count == 1
+    assert res2[0].missing_special_sessions_sample == [date(2026, 11, 8)]

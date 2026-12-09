@@ -169,7 +169,8 @@ class NSETradingCalendar:
             )
 
         expected = self.expected_trading_days(start, end)
-        expected_set = set(expected)
+        expected_regular = [d for d in expected if d not in self._special_sessions]
+        expected_regular_set = set(expected_regular)
 
         observed_holidays: list[TradingHoliday] = []
         special_sessions: list[SpecialTradingSession] = []
@@ -192,8 +193,9 @@ class NSETradingCalendar:
                     missing_special_sessions.append(special)
             cursor += timedelta(days=1)
 
-        missing_trading = [d for d in expected_set - present_dates]
-        missing_trading.sort()
+        # Only regular weekday trading sessions count as missing_trading_sessions;
+        # unavailable special sessions (e.g., Sunday Muhurat Trading) are tracked separately.
+        missing_trading = sorted(expected_regular_set - present_dates)
 
         return CalendarCoverageReport(
             calendar_supported=True,

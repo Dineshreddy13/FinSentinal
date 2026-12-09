@@ -1,30 +1,32 @@
 # Project Status
 
-## Current Milestone: Milestone 2 — Data Quality & Provider Feasibility
+## Current Milestone: Milestone 4 — News Persistence & Ingestion
 - **State**: Complete
-- **Scope**: Six-month NSE OHLCV & corporate-action validation for 3 NIFTY 50 stocks (`RELIANCE`, `TCS`, `INFY`), latest quote timestamp/freshness validation, GDELT news-discovery & canonical URL deduplication validation, aggregated non-raw `DataQualityValidationReport`, mocked unit tests, manual live validation script, and documentation updates.
+- **Scope**: SQLAlchemy 2.x PostgreSQL persistence models (`news_sources`, `news_items`, `news_item_entities`, `ingestion_runs`, `ingestion_checkpoints`), Alembic migration (`05ca187a088d`), idempotent PostgreSQL repository upserts, `NewsIngestionService` + manual CLI (`scripts/ingest_news.py`), bounded single-manifest-refresh on GKG HTTP 404, calendar separation of special Muhurat trading sessions from missing regular weekday sessions, mocked unit tests, and live PostgreSQL verification.
 
-## Milestone 2 Checklist
-- [x] Existing NSE MCP & GDELT adapters preserved; added `get_corporate_actions` and hardened missing-quote validation
-- [x] Deterministic 6-month historical OHLCV validation (`backend/app/services/data_quality.py`) with 3-month chunk chaining, ordering/duplicate/OHLC/volume checks, weekday gap tracking, and corporate-action checks
-- [x] Latest quote validation checking UTC timezone normalization, freshness calculation, market-hours context, and explicit missing/stale handling
-- [x] GDELT validation checking publication timestamps, URL metadata, canonical URL deduplication, 429 rate-limit handling, and non-JSON error handling
-- [x] Aggregated `DataQualityValidationReport` excluding raw financial payloads
-- [x] Mocked unit tests (`backend/tests/test_data_quality.py`, zero network calls during `pytest`)
-- [x] Manual live validation script (`backend/scripts/validate_providers.py`) executed
-- [x] Updated `docs/DATA_SOURCES.md`, `docs/DECISIONS.md`, `docs/ARCHITECTURE.md`, and `docs/PROJECT_STATUS.md`
+## Milestone 4 Checklist
+- [x] SQLAlchemy 2.x models (`backend/app/db/models.py`) and Alembic migration (`05ca187a088d_create_news_persistence_tables.py`) applied cleanly to PostgreSQL
+- [x] PostgreSQL repository (`backend/app/db/repositories/news.py`) with batch upserts, `COALESCE` preservation of existing non-null fields, `first_seen_at_utc` preservation, and `news_item_entities` deduplication
+- [x] `NewsIngestionService` (`backend/app/services/news_ingestion.py`) & manual CLI (`backend/scripts/ingest_news.py`) coordinating GKG and NSE/RBI RSS without schedulers or brokers
+- [x] GDELT GKG single bounded manifest refresh on HTTP 404 + `ingestion_delay_seconds` tracking
+- [x] Trading calendar updated so `2026-11-08` Muhurat Trading is tracked in `missing_special_sessions` rather than `missing_trading_sessions`
+- [x] Mocked unit tests (`41 passed`, zero external network calls during `pytest`)
+- [x] Live PostgreSQL ingestion verified across repeated runs (idempotent deduplication confirmed)
+- [x] Updated `README.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, and `docs/PROJECT_STATUS.md`
 
-## Milestone 2 Verification Log (2026-12-09)
-- `cd backend && uv run ruff check . && uv run ruff format --check .`: exited 0 (`31 files already formatted`, zero lint issues).
-- `cd backend && uv run pytest`: exited 0 (`26 passed in 0.84s`; mocked tests only, zero network calls).
-- `cd backend && uv run python scripts/validate_providers.py` (live execution at `2026-12-09T16:33:20Z`):
-  - `overall_status`: `"degraded"` (NSE Bhavcopy & CM Market available and passed; GDELT rate-limited with HTTP 429).
-  - `nse_mcp_bhavcopy`: `available=True`, `request_count=9`, `total_duration_ms=18610.82`. For `RELIANCE`, `TCS`, `INFY`: 2 chunks each, `2026-06-08` to `2026-12-09`, `127` bars each, `0` order/duplicate/missing/OHLC/volume errors, `6` shared missing weekdays (`2026-06-26`, `2026-09-14`, `2026-10-02`, `2026-10-20`, `2026-11-10`, `2026-11-24`), corporate action counts `0` (`RELIANCE`), `2` (`TCS`), `2` (`INFY`) in window (`requires_adjustment_check=True`).
-  - `nse_mcp_cmmkt`: `available=True`, `request_count=3`, `total_duration_ms=2415.88`. Quotes for `RELIANCE`, `TCS`, `INFY` converted `2026-12-09 16:00:28` IST -> `2026-12-09T10:30:28Z`, `freshness_seconds≈21630s`, `is_stale=True`, `freshness_status="stale_market_closed"`.
-  - `gdelt_doc_v2`: `available=False`, `request_count=2`, `total_duration_ms=141664.4`, `rate_limited_count=2` (HTTP 429 `Please limit requests to one every 5 seconds...` persisted across retries).
+## Milestone 4 Verification Log (2026-12-09)
+- `cd backend && uv run alembic upgrade head && uv run alembic check`: exited 0 (`05ca187a088d (head)`, `No new upgrade operations detected.`).
+- `cd backend && uv run ruff check . && uv run ruff format --check .`: exited 0 (`46 files already formatted`, zero lint issues).
+- `cd backend && uv run pytest`: exited 0 (`41 passed in 11.99s`; mocked tests only, zero network calls).
+- Live PostgreSQL CLI ingestion (`cd backend && uv run python scripts/ingest_news.py`):
+  - **Run 1 (`--source all --gkg-limit 25 --rss-limit 5`)**: 4 RSS feeds succeeded (`18` items inserted across `nse_corporate_announcements`, `nse_financial_results`, `rbi_press_releases`, `rbi_notifications`); `gdelt_gkg_v2` failed explicitly (`ProviderClientError: HTTP 404`) after 1 bounded manifest refresh and recorded failure in `ingestion_runs` / `ingestion_checkpoints`. DB counts: `news_sources=5`, `news_items=18`, `ingestion_runs=5`, `ingestion_checkpoints=5`.
+  - **Run 2 (`--source all --gkg-limit 25 --rss-limit 5`)**: `1` newly published NSE announcement inserted, `17` previously ingested RSS items skipped via incremental checkpoints (`news_items=19`).
+  - **Run 3 (`--source rss --rss-limit 5`)**: `18` fetched, `0` inserted, `0` updated, `18` skipped (`news_items` remained `19`, confirming zero duplicate creation on repeated ingestion).
 
 ---
 
 ## Previous Milestones
-- **Milestone 1 — Data Provider Integration (`2026-12-09`)**: Complete (`NSEMarketDataMCPAdapter`, `GDELTDocAdapter`, shared resilience/rate limiting, `19 passed`, live smoke test validated both NSE MCP endpoints and GDELT).
-- **Milestone 0 — Project Foundation (`2026-12-09`)**: Complete (Docker PostgreSQL 17 + `pgvector`, FastAPI `/health`, Next.js `16.5.1` frontend).
+- **Milestone 3 — Reliable News Acquisition & Trading Calendar (`2026-12-09`)**: Complete (`NSETradingCalendar`, `GDELTGKGAdapter`, `OfficialRSSAdapter`, `deduplicate_articles`, `37 passed`).
+- **Milestone 2 — Data Quality & Provider Feasibility (`2026-12-09`)**: Complete (6-month OHLCV + corporate actions, quote freshness, GDELT DOC validation, `26 passed`).
+- **Milestone 1 — Data Provider Integration (`2026-12-09`)**: Complete (`NSEMarketDataMCPAdapter`, `GDELTDocAdapter`, `19 passed`).
+- **Milestone 0 — Project Foundation (`2026-12-09`)**: Complete (PostgreSQL 17 + `pgvector`, FastAPI `/health`, Next.js `16.5.1`).

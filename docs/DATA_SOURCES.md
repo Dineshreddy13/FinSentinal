@@ -1,53 +1,58 @@
 # Data Sources & Compliance Constraints
 
-This document records the external data sources integrated in FinSentinel, observed capabilities and limitations from Milestone 1 and Milestone 2 feasibility checks, configuration settings, and mandatory compliance boundaries.
+This document records the external data sources integrated in FinSentinel, observed capabilities and limitations across Milestones 1–3, configuration settings, and mandatory NSE/SEBI compliance boundaries.
 
-## 1. NSE Market Data MCP (Streamable HTTP)
+## 1. NSE Market Data MCP & 2026 Trading Calendar
 
-- **Role**: Primary market-data provider for NIFTY 50 equities (`NSEMarketDataMCPAdapter` via official Python `mcp` SDK `2.3.0` using Streamable HTTP).
+- **Role**: Market-data provider for NIFTY 50 equities (`NSEMarketDataMCPAdapter` via official Python `mcp` SDK `2.3.0` using Streamable HTTP) paired with `NSETradingCalendar` (`backend/app/services/trading_calendar.py`).
 - **Configured Endpoints**:
   - **Bhavcopy MCP**: `https://mcp.nseindia.in/bhavcopy/cm/mcp` (`NSE_MCP_BHAVCOPY_URL`) — **25 tools discovered**.
   - **CM Market MCP**: `https://mcp.nseindia.in/cmmkt/mcp` (`NSE_MCP_CMMKT_URL`) — **18 tools discovered**.
-- **Validated Tools & Capabilities (Milestones 1 & 2)**:
-  - `get_stock_history` (Bhavcopy): Fetches daily OHLCV bars (`symbol`, `months`, `endDate`). Verified live over **6 months** (`2026-06-08` to `2026-12-09`) for `RELIANCE`, `TCS`, and `INFY` by chaining two 3-month chunks via `next_end_date` (127 bars each, zero duplicates, zero OHLC/volume violations, strictly chronological).
-  - `get_corporate_actions` (Bhavcopy): Returns splits, bonus issues, dividends, and `adjustmentFactor` (plus optional `warning`). Verified live for `RELIANCE` (including historical `2024-10-28` `Bonus 1:1`, `adjustmentFactor=0.5`), `TCS`, and `INFY`.
-  - `cm_get_stock_quote` (CM Market): Fetches latest quote (`symbol`) with `lastTradedPrice`, OHLC, 52-week range, `updatedAt` (UTC), and `latestTimestamp` (NSE `Asia/Kolkata` IST).
-- **Observed Limitations & Timestamp Semantics**:
-  - **3-month per-call cap**: `get_stock_history` returns at most 3 months per request (`next_end_date` required for longer horizons).
-  - **Unadjusted historical prices**: Bhavcopy OHLCV bars are raw unadjusted prices (`unadjusted_prices=True`). Any multi-period return, volatility, or drawdown calculation **must** apply split/bonus adjustments using `get_corporate_actions` (`adjustmentFactor`) and cross-check any `warning` flag.
-  - **Exchange holidays vs. weekends**: Across `2026-06-08` to `2026-12-09`, all three NIFTY 50 stocks shared 6 missing weekdays (`2026-06-26`, `2026-09-14`, `2026-10-02`, `2026-10-20`, `2026-11-10`, `2026-11-24`). Weekday absences must not be assumed equivalent to weekends and should be distinguished as exchange holidays vs. symbol-specific gaps.
-  - **Quote freshness outside market hours**: Outside `09:15–15:30 IST` Mon–Fri, `cm_get_stock_quote` continues returning the last published session timestamp (e.g., `2026-12-09 16:00:28 IST` -> `2026-12-09T10:30:28Z`), so freshness checks must distinguish closed-market staleness from intraday staleness.
-  - **Error payloads**: Unknown symbols return HTTP `200` JSON containing `"error"` rather than `isError=true`; the adapter maps these to non-retryable `ProviderClientError`.
-- **Unresolved Retention & Usage Permissions**:
-  - **Do not persist or redistribute NSE data** in PostgreSQL or external storage until NSE MCP / NSE India retention, redistribution, academic/educational licensing, and commercial boundaries are explicitly verified and documented.
+- **Official 2026 Equity Holiday Calendar**:
+  - **Circular / Source**: `NSE/CMTR/71775` (`https://www.nseindia.com/resources/exchange-communication-holidays`), verified on `2026-12-09`.
+  - **Coverage**: 15 scheduled weekday equity holidays in 2026 plus the special weekend Muhurat Trading session on **Sunday, November 8, 2026** (Diwali Laxmi Pujan).
+  - **Gap Classification**: All six weekday absences observed across `2026-06-08`–`2026-12-09` (`2026-06-26` Muharram, `2026-09-14` Ganesh Chaturthi, `2026-10-02` Gandhi Jayanti, `2026-10-20` Dussehra, `2026-11-10` Diwali-Balipratipada, `2026-11-24` Gurpurb) map cleanly to official NSE holidays (`0` missing regular weekday sessions). Live Bhavcopy MCP omitted `2026-11-08` (Sunday Muhurat Trading), surfacing `missing_trading_sessions=[2026-11-08]`.
+- **Observed Limitations**:
+  - `get_stock_history` caps each call at 3 months (`next_end_date` chaining required) and serves raw unadjusted prices (`unadjusted_prices=True`); multi-period returns require `get_corporate_actions` (`adjustmentFactor`).
+  - Outside `09:15–15:30 IST` Mon–Fri, `cm_get_stock_quote` returns the last published session timestamp (`Asia/Kolkata` converted to UTC).
+  - Unknown symbols return HTTP `200` JSON with `"error"` (mapped to non-retryable `ProviderClientError`).
+- **NSE / SEBI Usage & Retention Restrictions**:
+  - **SEBI Disclaimer**: All NSE MCP tools explicitly stipulate that data is for **educational and research purposes only**, is not investment advice, and requires consulting a SEBI-registered investment advisor for investment decisions.
+  - **No persistence or redistribution**: Do **not** persist, cache durably, or redistribute NSE market data until applicable NSE India / exchange retention, licensing, and academic permissions are explicitly verified.
+  - **No scraping / no model training**: Do not scrape NSE websites or train models on NSE market data.
 
-## 2. GDELT DOC 2.0 API
+## 2. GDELT 2.0 Incremental GKG Feed (Primary Global News Stream)
 
-- **Role**: Primary financial news-discovery provider (`GDELTDocAdapter` using async `httpx`).
-- **Endpoint**: `https://api.gdeltproject.org/api/v2/doc/doc` (`GDELT_DOC_API_URL`) with `mode=artlist`, `format=json`.
-- **Validated Capabilities**:
-  - Company-specific queries returning `url`, `url_mobile`, `title`, `domain`, `language`, `sourcecountry`, `socialimage`, and `seendate`.
-  - `seendate` (`YYYYMMDDTHHMMSSZ`) converts to UTC `published_at_utc` alongside `source_timestamp_raw` and `retrieved_at_utc`.
-  - Empty result sets (`{}` or `{"articles": []}`) normalize cleanly to `is_empty=True` with `articles=[]`.
-  - Canonical URL normalization strips scheme/host casing, `www.`, default ports, `#fragment`, trailing slashes, and tracking parameters (`utm_*`, `fbclid`, `gclid`, `mc_cid`, `mc_eid`, `ref`) for duplicate detection.
-- **Observed Limitations & Rate Limits**:
-  - **Three-month rolling window**: Recent article search covers GDELT's documented ~3-month rolling window; historical bulk archive ingestion is out of scope.
-  - **250-record cap**: `maxrecords` is capped at `250` per query.
-  - **Strict / intermittent IP-level `429` throttling**: GDELT enforces at most **1 request every 5 seconds** (`Please limit requests to one every 5 seconds...`) and does **not** send a `Retry-After` header. During Milestone 2 live validation (`2026-12-09T16:33Z`), both GDELT queries exhausted retries under HTTP `429` (`overall_status="degraded"`), whereas earlier Milestone 1 smoke testing succeeded after backoff; pipelines must tolerate intermittent GDELT rate-limit unavailability without failing NSE checks or fabricating articles.
-  - **Query syntax errors**: Invalid GDELT syntax (e.g., unparenthesized `OR` clauses) returns HTTP `200` with plain-text error messages; the adapter raises `ProviderResponseError`.
+- **Role**: Primary incremental global news metadata feed (`GDELTGKGAdapter`), replacing GDELT DOC API as the primary GDELT source.
+- **Discovery & Feed**: `https://data.gdeltproject.org/gdeltv2/lastupdate.txt` (`GDELT_GKG_LASTUPDATE_URL`), fetching **only** the latest `.gkg.csv.zip` file (no historical archive downloads).
+- **Schema & Integrity Verification**:
+  - Parses the documented **27-column tab-delimited GKG V2.1** schema (`GKGRECORDID`, `DATE`, `SourceCommonName`, `DocumentIdentifier`, `V1Themes`/`V2Themes`, `V1Organizations`/`V2Organizations`, `V1.5Tone`, `V2.1SharingImage`, `V2.1Extras`).
+  - Enforces bounded streaming download (`GDELT_GKG_MAX_DOWNLOAD_BYTES=50000000`, `GDELT_GKG_MAX_UNCOMPRESSED_BYTES=250000000`) and verifies the **MD5 checksum** declared in `lastupdate.txt` before parsing.
+- **Observed Limitation**:
+  - During live verification (`2026-12-09T16:43Z`), `lastupdate.txt` advertised `20261209164500.gkg.csv.zip` (`6,007,597` bytes, MD5 `9ad990a031bbb42ae264b1f9b480d3ef`), while downloading that URL returned HTTP `404` (`cache-control: public, max-age=3600` on Google Cloud Storage CDN), whereas the preceding `163000` snapshot returned `200 OK`. `GDELTGKGAdapter` surfaces `404` explicitly as `ProviderClientError` rather than silently fishing in historical archives.
 
-## 3. Shared Provider Configuration & Resilience
+## 3. Official RSS Feeds (NSE India & Reserve Bank of India)
 
-Environment variables in [`.env.example`](../.env.example) / `backend/app/core/config.py`:
-- `PROVIDER_TIMEOUT_SECONDS` (default `20.0`), `PROVIDER_MCP_READ_TIMEOUT_SECONDS` (default `30.0`)
-- `PROVIDER_MAX_CONCURRENCY` (default `2`), `PROVIDER_MAX_RETRIES` (default `3`), `PROVIDER_RETRY_BASE_DELAY_SECONDS` (default `1.0`)
-- `NSE_MCP_MIN_INTERVAL_SECONDS` (default `0.5`), `GDELT_MIN_INTERVAL_SECONDS` (default `5.5`)
+- **Role**: Primary official Indian corporate disclosure and regulatory news provider (`OfficialRSSAdapter`).
+- **Configured Feeds (discovered from official RSS directory pages)**:
+  - **NSE Corporate Announcements** (`nse_corporate_announcements`): `https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml` (directory: `https://www.nseindia.com/market-data/rss-feeds`)
+  - **NSE Financial Results** (`nse_financial_results`): `https://nsearchives.nseindia.com/content/RSS/Financial_Results.xml` (directory: `https://www.nseindia.com/market-data/rss-feeds`)
+  - **RBI Press Releases** (`rbi_press_releases`): `https://rbi.org.in/pressreleases_rss.xml` (directory: `https://www.rbi.org.in/Scripts/rss.aspx`)
+  - **RBI Notifications** (`rbi_notifications`): `https://rbi.org.in/notifications_rss.xml` (directory: `https://www.rbi.org.in/Scripts/rss.aspx`)
+- **Behavior & Observed Limitations**:
+  - Extracts feed-provided title, HTML-stripped summary, publication timestamp (`Asia/Kolkata` IST normalized to UTC), original URL, source name, and `feed_id`. Never scrapes linked article/PDF pages.
+  - Multiple items in `Financial_Results.xml` share the generic NSE portal link (`https://www.nseindia.com/companies-listing/corporate-filings-financial-results`); `deduplicate_articles` uses both `stable_id` (title + timestamp + canonical URL / `guid`) and cross-feed `canonical_url` so distinct filings are preserved while cross-feed duplicates collapse.
+  - NSE RSS endpoints require an explicit `User-Agent` header (`PROVIDER_USER_AGENT`).
+
+## 4. GDELT DOC 2.0 API (Optional Secondary Source)
+
+- **Role**: Optional query-based recent news search (`GDELTDocAdapter` at `https://api.gdeltproject.org/api/v2/doc/doc`).
+- **Constraints**: ~3-month rolling window, `maxrecords <= 250`, strict 1-request-per-5s rate limit (`429` without `Retry-After` header), and boolean `OR` terms must be wrapped in `(...)`. Enforces `GDELT_MIN_INTERVAL_SECONDS=5.5`.
 
 ## Mandatory Compliance & Usage Rules
-1. **No NSE website scraping**: Do not scrape NSE websites directly.
-2. **No assumed rights**: Do not assume commercial, redistribution, or model-training rights on NSE market data.
-3. **No unauthorized NSE retention**: Do not persist or redistribute NSE data until applicable retention and usage permissions are verified.
-4. **FinBERT inference only**: Use FinBERT strictly for inference (e.g., sentiment scoring of news text); do **not** train or fine-tune models on NSE data.
-5. **No paid API dependencies**: All data sources and tooling must operate without paid API subscriptions or API keys.
-6. **No fabricated data or silent mock fallbacks**: Missing, rate-limited, or errored provider responses must be surfaced explicitly.
-7. **Dataset hygiene**: Downloaded datasets and raw provider responses must never be exposed in validation reports or committed to version control (`.gitignore` excludes `data/`, `datasets/`, `*.csv`, `*.parquet`, `*.sqlite`, `*.db`).
+1. **No NSE website scraping** and **no scraping of full RSS article pages**.
+2. **No assumed rights / no unauthorized NSE persistence**: Do not persist or redistribute NSE market data until permissions are verified.
+3. **FinBERT inference only**: Do not train or fine-tune models on NSE data.
+4. **Zero paid APIs or API keys**.
+5. **No fabricated data or silent mock fallbacks**.
+6. **Dataset hygiene**: Raw responses and downloaded datasets must never be exposed in reports or committed to git.

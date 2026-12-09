@@ -28,14 +28,16 @@ The backend follows a strict domain-oriented modular layout so responsibilities 
 2. **Service / Business Logic Layer (`backend/app/services/`)**:
    - Deterministic business workflows and domain logic.
    - Financial computations remain strictly deterministic and independent of LLMs.
-3. **Database Layer (`backend/app/db/` & `backend/alembic/`)**:
-   - SQLAlchemy 2.x engine, session lifecycle, declarative base, ORM models, and Alembic migrations.
+3. **Database & Repository Layer (`backend/app/db/` & `backend/alembic/`)**:
+   - SQLAlchemy 2.x engine, session lifecycle, declarative base, ORM models (`news_sources`, `news_items`, `news_item_entities`, `ingestion_runs`, `ingestion_checkpoints`), PostgreSQL idempotent upserts (`repositories/news.py`), and Alembic migrations.
+   - Note: NSE market-price persistence remains intentionally excluded until NSE usage permissions are verified.
 4. **Core Configuration (`backend/app/core/`)**:
    - Pydantic-settings configuration loaded from environment variables.
 5. **External Provider Integrations (`backend/app/integrations/`)**:
    - `common.py`: Shared async rate limiting (`AsyncRateLimiter`), bounded concurrency (`asyncio.Semaphore`), controlled retries (`run_with_retries`) respecting HTTP `429` / `Retry-After` while never retrying permanent `4xx` / `ProviderClientError` failures, and UTC timestamp parsers.
    - `market_data/`: Replaceable `MarketDataProvider` protocol, Pydantic v2 models (`HistoricalOHLCVSeries`, `MarketQuote`, `MCPServerTools`), and `NSEMarketDataMCPAdapter` using the official `mcp` Python SDK over Streamable HTTP.
-   - `news/`: Replaceable `NewsProvider` protocol, Pydantic v2 models (`NewsSearchQuery`, `NewsSearchResponse`, `NewsArticle`), and `GDELTDocAdapter` using async `httpx`.
+   - `news/`: Replaceable `NewsProvider` protocol, shared `NewsArticle` / `GKGTone` / `RSSFeedResult` models, URL canonicalization and `stable_id` deduplication (`dedup.py`), incremental `GDELTGKGAdapter` (`lastupdate.txt` + MD5 verification), `OfficialRSSAdapter` (NSE & RBI feeds), and optional `GDELTDocAdapter`.
+   - `backend/app/services/trading_calendar.py`: Official 2026 NSE equity holiday and special trading session calendar distinguishing scheduled closures from missing trading sessions.
 
 ## Repository Structure
 
@@ -72,12 +74,18 @@ FinSentinal/
 │   │   │   └── config.py
 │   │   ├── db/
 │   │   │   ├── base.py
-│   │   │   └── session.py
+│   │   │   ├── models.py
+│   │   │   ├── session.py
+│   │   │   └── repositories/
+│   │   │       ├── __init__.py
+│   │   │       └── news.py
 │   │   ├── api/
 │   │   │   └── health.py
 │   │   ├── services/
 │   │   │   ├── data_quality.py
-│   │   │   └── health.py
+│   │   │   ├── health.py
+│   │   │   ├── news_ingestion.py
+│   │   │   └── trading_calendar.py
 │   │   └── integrations/
 │   │       ├── __init__.py
 │   │       ├── common.py
@@ -89,17 +97,26 @@ FinSentinal/
 │   │       └── news/
 │   │           ├── __init__.py
 │   │           ├── base.py
+│   │           ├── dedup.py
+│   │           ├── gdelt.py
+│   │           ├── gdelt_gkg.py
 │   │           ├── models.py
-│   │           └── gdelt.py
+│   │           └── rss.py
 │   ├── scripts/
+│   │   ├── ingest_news.py
+│   │   ├── smoke_milestone3.py
 │   │   ├── smoke_providers.py
 │   │   └── validate_providers.py
 │   └── tests/
 │       ├── test_data_quality.py
 │       ├── test_gdelt_adapter.py
+│       ├── test_gdelt_gkg_adapter.py
 │       ├── test_health.py
 │       ├── test_integrations_common.py
-│       └── test_nse_mcp_adapter.py
+│       ├── test_news_persistence_and_ingestion.py
+│       ├── test_nse_mcp_adapter.py
+│       ├── test_rss_and_dedup.py
+│       └── test_trading_calendar.py
 └── frontend/
     ├── package.json
     ├── pnpm-lock.yaml

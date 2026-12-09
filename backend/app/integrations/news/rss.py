@@ -203,6 +203,7 @@ def parse_rss_xml(
                 NewsArticle(
                     title=title or link,
                     url=link,
+                    external_id=guid,
                     canonical_url=canonical,
                     stable_id=stable_id,
                     summary=summary,
@@ -258,6 +259,7 @@ def parse_rss_xml(
             NewsArticle(
                 title=title or link,
                 url=link,
+                external_id=atom_id,
                 canonical_url=canonical,
                 stable_id=stable_id,
                 summary=summary,

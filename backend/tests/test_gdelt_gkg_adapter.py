@@ -153,15 +153,46 @@ def test_gkg_adapter_enforces_bounded_download_limit() -> None:
         asyncio.run(adapter.fetch_latest_gkg())
 
 
-def test_gkg_adapter_surfaces_404_without_retrying_or_historical_fallback() -> None:
+def test_gkg_adapter_refreshes_manifest_once_on_404_and_recovers() -> None:
+    zip_bytes, md5_hex = _build_gkg_zip(_make_27_col_row() + "\n")
+    manifest_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal manifest_calls
+        if str(request.url).endswith("lastupdate.txt"):
+            manifest_calls += 1
+            ts = "20261209164500" if manifest_calls == 1 else "20261209170000"
+            body = (
+                f"{len(zip_bytes)} {md5_hex} "
+                f"http://data.gdeltproject.org/gdeltv2/{ts}.gkg.csv.zip\n"
+            )
+            return httpx.Response(200, text=body)
+        if "164500" in str(request.url):
+            return httpx.Response(404)
+        if "170000" in str(request.url):
+            return httpx.Response(200, content=zip_bytes)
+        return httpx.Response(404)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter = GDELTGKGAdapter(_test_settings(), http_client=client)
+    result = asyncio.run(adapter.fetch_latest_gkg())
+    assert manifest_calls == 2
+    assert result.manifest_refreshed is True
+    assert result.feed_url.endswith("20261209170000.gkg.csv.zip")
+    assert len(result.articles) == 1
+
+
+def test_gkg_adapter_surfaces_404_after_single_manifest_refresh() -> None:
     zip_requests = 0
+    manifest_requests = 0
     lastupdate_body = (
         f"6007597 {'f' * 32} http://data.gdeltproject.org/gdeltv2/20261209164500.gkg.csv.zip\n"
     )
 
     def handler(request: httpx.Request) -> httpx.Response:
-        nonlocal zip_requests
+        nonlocal zip_requests, manifest_requests
         if str(request.url).endswith("lastupdate.txt"):
+            manifest_requests += 1
             return httpx.Response(200, text=lastupdate_body)
         zip_requests += 1
         return httpx.Response(404)
@@ -172,4 +203,5 @@ def test_gkg_adapter_surfaces_404_without_retrying_or_historical_fallback() -> N
     with pytest.raises(ProviderClientError, match="HTTP 404"):
         asyncio.run(adapter.fetch_latest_gkg())
 
-    assert zip_requests == 1
+    assert manifest_requests == 2
+    assert zip_requests == 2

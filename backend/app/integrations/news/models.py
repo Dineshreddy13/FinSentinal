@@ -59,6 +59,7 @@ class NewsArticle(BaseModel):
     title: str
     url: str
     url_mobile: str | None = None
+    external_id: str | None = None
     canonical_url: str | None = None
     stable_id: str | None = None
     summary: str | None = None
@@ -105,6 +106,9 @@ class GKGFeedResult(BaseModel):
     downloaded_bytes: int
     total_rows_parsed: int
     articles: list[NewsArticle]
+    manifest_timestamp_utc: datetime | None = None
+    manifest_refreshed: bool = False
+    ingestion_delay_seconds: float | None = None
     retrieved_at_utc: datetime
 
 

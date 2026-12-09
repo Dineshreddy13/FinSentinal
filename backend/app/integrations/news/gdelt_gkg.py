@@ -11,6 +11,7 @@ import httpx
 from app.core.config import Settings, get_settings
 from app.integrations.common import (
     AsyncRateLimiter,
+    ProviderClientError,
     ProviderResponseError,
     ProviderTransportError,
     RetryPolicy,
@@ -171,6 +172,7 @@ def parse_gkg_tsv_line(line: str) -> NewsArticle | None:
     return NewsArticle(
         title=title,
         url=doc_url,
+        external_id=record_id or None,
         canonical_url=canonical,
         stable_id=stable_id,
         source_name=domain or "GDELT GKG",
@@ -244,19 +246,12 @@ class GDELTGKGAdapter:
         )
         return parse_lastupdate_gkg_entry(response.text)
 
-    async def fetch_latest_gkg(
-        self,
-        *,
-        max_records: int | None = None,
-    ) -> GKGFeedResult:
-        """Download only the latest GKG file, verify MD5 checksum, and parse rows."""
-        entry = await self.fetch_lastupdate()
-        target_url = (
-            entry.url.replace("http://", "https://", 1)
-            if self._prefer_https and entry.url.startswith("http://")
-            else entry.url
-        )
+    def _resolve_url(self, raw_url: str) -> str:
+        if self._prefer_https and raw_url.startswith("http://"):
+            return raw_url.replace("http://", "https://", 1)
+        return raw_url
 
+    async def _download_gkg_zip(self, target_url: str) -> bytes:
         async def _download() -> bytes:
             return await download_bounded_bytes(
                 self._client,
@@ -265,13 +260,46 @@ class GDELTGKGAdapter:
                 provider_name="GDELT GKG",
             )
 
-        zip_bytes = await run_with_retries(
+        return await run_with_retries(
             _download,
             policy=self._retry_policy,
             semaphore=self._semaphore,
             rate_limiter=self._rate_limiter,
         )
+
+    async def fetch_latest_gkg(
+        self,
+        *,
+        max_records: int | None = None,
+    ) -> GKGFeedResult:
+        """Download only the latest GKG file, verify MD5 checksum, and parse rows.
+
+        If downloading the advertised `.gkg.csv.zip` file fails with HTTP 404, performs
+        one bounded refresh of `lastupdate.txt` and retries once without touching the
+        historical archive.
+        """
+        entry = await self.fetch_lastupdate()
+        target_url = self._resolve_url(entry.url)
+        manifest_refreshed = False
+
+        try:
+            zip_bytes = await self._download_gkg_zip(target_url)
+        except ProviderClientError as exc:
+            if "HTTP 404" not in str(exc):
+                raise
+            # Bounded single manifest refresh on temporary 404 propagation lag
+            refreshed_entry = await self.fetch_lastupdate()
+            manifest_refreshed = True
+            entry = refreshed_entry
+            target_url = self._resolve_url(entry.url)
+            zip_bytes = await self._download_gkg_zip(target_url)
+
         retrieved_at = utc_now()
+        ingestion_delay = (
+            round(max(0.0, (retrieved_at - entry.timestamp_utc).total_seconds()), 2)
+            if entry.timestamp_utc is not None
+            else None
+        )
 
         actual_md5 = hashlib.md5(zip_bytes).hexdigest().lower()
         if actual_md5 != entry.md5_checksum.lower():
@@ -317,6 +345,9 @@ class GDELTGKGAdapter:
             downloaded_bytes=len(zip_bytes),
             total_rows_parsed=total_rows,
             articles=articles,
+            manifest_timestamp_utc=entry.timestamp_utc,
+            manifest_refreshed=manifest_refreshed,
+            ingestion_delay_seconds=ingestion_delay,
             retrieved_at_utc=retrieved_at,
         )
 

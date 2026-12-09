@@ -35,3 +35,18 @@
 - **Context**: Milestone 2 validates 6-month historical OHLCV, corporate actions, latest quotes, and GDELT news quality across NIFTY 50 symbols. NSE Bhavcopy historical prices are unadjusted (`SPLIT`/`BONUS` ex-dates require adjustment), and NSE MCP data-retention, redistribution, and commercial/model-training permissions remain unverified.
 - **Decision**: Implement deterministic validation and aggregated feasibility reporting (`backend/app/services/data_quality.py`) strictly in memory without creating database tables, migrations, or persisting raw NSE payloads. Reports emit only aggregated counts, coverage dates, freshness metrics, and failure diagnostics.
 - **Consequences**: Zero unauthorized persistence or exposure of raw NSE data; persistence schema design remains gated on explicit verification of NSE usage terms.
+
+## ADR-007: Calendar-Aware Gap Detection & GKG/RSS Primary News Architecture
+- **Status**: Accepted
+- **Context**: Milestone 2 revealed six shared missing weekdays across NIFTY 50 history and showed GDELT DOC API suffers intermittent IP-level HTTP 429 rate-limiting.
+- **Decision**:
+  1. Encode the official NSE 2026 equity holiday calendar (`NSE/CMTR/71775`) and special Muhurat Trading session in `NSETradingCalendar`, distinguishing scheduled holidays from genuine missing trading sessions without guessing unsupported years.
+  2. Shift primary global news ingestion design to incremental GDELT 2.0 GKG (`lastupdate.txt` + bounded download + MD5 verification + 27-column TSV parsing) paired with official NSE/RBI RSS feeds (`OfficialRSSAdapter`, feed-only parsing without article scraping), preserving `GDELTDocAdapter` as optional.
+  3. Deduplicate news using both `stable_id` (preserving distinct filings that share a generic NSE portal URL) and cross-feed `canonical_url`.
+- **Consequences**: Eliminates false-positive holiday gap alarms, avoids GDELT DOC 429 bottlenecks as primary feed, and keeps full-article scraping strictly out of bounds.
+
+## ADR-008: Idempotent PostgreSQL News Persistence & Checkpoint Recovery
+- **Status**: Accepted
+- **Context**: Milestone 4 persists normalized news/disclosures from GDELT GKG and official NSE/RBI RSS feeds without persisting NSE market prices and without adding background schedulers or message brokers.
+- **Decision**: Model five PostgreSQL tables (`news_sources`, `news_items`, `news_item_entities`, `ingestion_runs`, `ingestion_checkpoints`) with UTC timestamps, unique constraints on `stable_id` and `(source_id, external_id)`, and `COALESCE`-preserving `ON CONFLICT DO UPDATE` upserts so `first_seen_at_utc` and existing non-null metadata are never overwritten by sparse updates. Wrap batch persistence in nested savepoints so failed batches roll back cleanly without advancing checkpoints, and retry GDELT GKG HTTP `404` with at most one bounded manifest refresh.
+- **Consequences**: Repeated manual ingestion runs remain strictly idempotent, failed batches are recoverable on re-run, and NSE market-price persistence remains disabled.
