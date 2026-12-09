@@ -41,16 +41,36 @@ class NewsSearchQuery(BaseModel):
         return self
 
 
+class GKGTone(BaseModel):
+    """GDELT 2.0 GKG V1.5Tone emotional and polarity dimensions."""
+
+    tone: float
+    positive_score: float
+    negative_score: float
+    polarity: float
+    activity_ref_density: float | None = None
+    self_group_ref_density: float | None = None
+    word_count: int | None = None
+
+
 class NewsArticle(BaseModel):
     """Normalized news article record preserving source and retrieval timestamps."""
 
     title: str
     url: str
     url_mobile: str | None = None
+    canonical_url: str | None = None
+    stable_id: str | None = None
+    summary: str | None = None
+    source_name: str | None = None
+    feed_id: str | None = None
     domain: str | None = None
     language: str | None = None
     source_country: str | None = None
     social_image: str | None = None
+    organizations: list[str] = Field(default_factory=list)
+    themes: list[str] = Field(default_factory=list)
+    tone: GKGTone | None = None
     published_at_utc: datetime | None = None
     source_timestamp_raw: str | None = None
 
@@ -60,6 +80,51 @@ class NewsSearchResponse(BaseModel):
 
     provider: str = "gdelt_doc_v2"
     query: str
+    articles: list[NewsArticle]
+    total_returned: int
+    is_empty: bool
+    retrieved_at_utc: datetime
+
+
+class GKGUpdateEntry(BaseModel):
+    """Metadata for the latest GKG file entry from lastupdate.txt."""
+
+    size_bytes: int
+    md5_checksum: str
+    url: str
+    timestamp_utc: datetime | None = None
+
+
+class GKGFeedResult(BaseModel):
+    """Normalized response from GDELT 2.0 incremental GKG feed."""
+
+    provider: str = "gdelt_gkg_v2"
+    feed_url: str
+    md5_expected: str
+    md5_actual: str
+    downloaded_bytes: int
+    total_rows_parsed: int
+    articles: list[NewsArticle]
+    retrieved_at_utc: datetime
+
+
+class RSSFeedConfig(BaseModel):
+    """Configuration for an official RSS news or disclosure feed."""
+
+    feed_id: str
+    source_name: str
+    directory_url: str
+    feed_url: str
+    default_timezone: str = "Asia/Kolkata"
+
+
+class RSSFeedResult(BaseModel):
+    """Normalized response from one official RSS feed fetch."""
+
+    provider: str = "official_rss"
+    feed_id: str
+    source_name: str
+    feed_url: str
     articles: list[NewsArticle]
     total_returned: int
     is_empty: bool

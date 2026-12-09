@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
 
+import httpx
+
 IST = ZoneInfo("Asia/Kolkata")
 
 
@@ -175,3 +177,67 @@ async def run_with_retries[T](
             delay = min(policy.base_delay_seconds * (2**attempt), policy.max_delay_seconds)
             attempt += 1
             await sleeper(delay)
+
+
+def raise_for_provider_status(response: httpx.Response, *, provider_name: str) -> None:
+    """Map HTTP status codes to typed provider errors without retrying 4xx client errors."""
+    status_code = response.status_code
+    if 200 <= status_code < 300:
+        return
+    if status_code == 429:
+        retry_after = parse_retry_after(response.headers.get("retry-after"))
+        detail = response.text.strip()[:300]
+        raise ProviderRateLimitError(
+            f"{provider_name} rate limit (HTTP 429): {detail}",
+            retry_after_seconds=retry_after,
+        )
+    if status_code == 408:
+        raise ProviderTransportError(f"{provider_name} request timeout (HTTP 408)")
+    if 400 <= status_code < 500:
+        raise ProviderClientError(
+            f"{provider_name} rejected request with HTTP {status_code}: "
+            f"{response.text.strip()[:300]}"
+        )
+    raise ProviderTransportError(f"{provider_name} server error HTTP {status_code}")
+
+
+async def download_bounded_bytes(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    max_bytes: int,
+    provider_name: str,
+) -> bytes:
+    """Stream an HTTP GET response while enforcing an upper byte limit."""
+    try:
+        async with client.stream("GET", url) as response:
+            status_code = response.status_code
+            if status_code < 200 or status_code >= 300:
+                await response.aread()
+                raise_for_provider_status(response, provider_name=provider_name)
+
+            raw_length = response.headers.get("content-length")
+            if raw_length is not None:
+                try:
+                    declared = int(raw_length)
+                except ValueError:
+                    declared = 0
+                if declared > max_bytes:
+                    raise ProviderResponseError(
+                        f"{provider_name} payload size {declared} bytes exceeds limit {max_bytes}"
+                    )
+
+            chunks: list[bytes] = []
+            total = 0
+            async for chunk in response.aiter_bytes():
+                total += len(chunk)
+                if total > max_bytes:
+                    raise ProviderResponseError(
+                        f"{provider_name} download exceeded maximum bound of {max_bytes} bytes"
+                    )
+                chunks.append(chunk)
+            return b"".join(chunks)
+    except httpx.TimeoutException as exc:
+        raise ProviderTransportError(f"{provider_name} request timed out: {exc}") from exc
+    except httpx.TransportError as exc:
+        raise ProviderTransportError(f"{provider_name} transport error: {exc}") from exc

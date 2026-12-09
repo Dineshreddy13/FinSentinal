@@ -2,7 +2,7 @@ import math
 import time as time_mod
 from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field
@@ -16,12 +16,13 @@ from app.integrations.common import (
 from app.integrations.market_data.base import MarketDataProvider
 from app.integrations.market_data.models import OHLCVBar
 from app.integrations.news.base import NewsProvider
+from app.integrations.news.dedup import canonicalize_url
 from app.integrations.news.models import NewsSearchQuery
+from app.services.trading_calendar import NSETradingCalendar
 
 IST = ZoneInfo("Asia/Kolkata")
 NSE_OPEN_IST = time(9, 15)
 NSE_CLOSE_IST = time(15, 30)
-TRACKING_QUERY_PARAMS = frozenset({"fbclid", "gclid", "mc_cid", "mc_eid", "ref"})
 
 
 class ProviderAvailabilitySummary(BaseModel):
@@ -48,6 +49,13 @@ class HistoricalValidationResult(BaseModel):
     expected_weekdays_count: int = 0
     potential_missing_weekday_count: int = 0
     potential_missing_weekdays_sample: list[date] = Field(default_factory=list)
+    calendar_supported: bool = False
+    expected_trading_days_count: int = 0
+    holidays_observed_count: int = 0
+    observed_holidays_sample: list[date] = Field(default_factory=list)
+    special_sessions_count: int = 0
+    missing_trading_session_count: int = 0
+    missing_trading_sessions_sample: list[date] = Field(default_factory=list)
     is_chronological: bool = True
     out_of_order_count: int = 0
     duplicate_date_count: int = 0
@@ -127,34 +135,6 @@ class DataQualityValidationReport(BaseModel):
     known_limitations: list[str]
 
 
-def canonicalize_url(url: str) -> str:
-    """Normalize an article URL for deterministic duplicate detection."""
-    stripped = url.strip()
-    parts = urlsplit(stripped)
-    scheme = parts.scheme.lower()
-    hostname = (parts.hostname or "").lower()
-    if hostname.startswith("www."):
-        hostname = hostname[4:]
-
-    port = parts.port
-    if (scheme == "http" and port == 80) or (scheme == "https" and port == 443):
-        port = None
-    netloc = f"{hostname}:{port}" if port is not None else hostname
-
-    path = parts.path or "/"
-    if path != "/" and path.endswith("/"):
-        path = path.rstrip("/")
-
-    filtered_params = [
-        (k, v)
-        for k, v in parse_qsl(parts.query, keep_blank_values=True)
-        if not k.lower().startswith("utm_") and k.lower() not in TRACKING_QUERY_PARAMS
-    ]
-    filtered_params.sort()
-    query = urlencode(filtered_params)
-    return urlunsplit((scheme, netloc, path, query, ""))
-
-
 def is_valid_http_url(url: str) -> bool:
     """Return True when URL has http/https scheme and a valid host."""
     parts = urlsplit(url.strip())
@@ -192,6 +172,8 @@ def _validate_ohlcv_bars(
     ca_count: int,
     split_bonus_count: int,
     ca_warning: str | None,
+    calendar: NSETradingCalendar | None = None,
+    fail_on_missing_sessions: bool = False,
 ) -> tuple[HistoricalValidationResult, set[date]]:
     failures: list[str] = []
     if not bars:
@@ -256,6 +238,14 @@ def _validate_ohlcv_bars(
     present_dates = set(sorted_dates)
     missing_weekdays = [d for d in expected_weekdays if d not in present_dates]
 
+    active_calendar = calendar or NSETradingCalendar()
+    cal_report = active_calendar.analyze_coverage(coverage_from, coverage_to, present_dates)
+    if fail_on_missing_sessions and cal_report.missing_trading_sessions_count > 0:
+        failures.append(
+            f"Detected {cal_report.missing_trading_sessions_count} missing trading session(s) "
+            "after excluding NSE holidays and weekends."
+        )
+
     return (
         HistoricalValidationResult(
             symbol=symbol,
@@ -269,6 +259,13 @@ def _validate_ohlcv_bars(
             expected_weekdays_count=len(expected_weekdays),
             potential_missing_weekday_count=len(missing_weekdays),
             potential_missing_weekdays_sample=missing_weekdays[:15],
+            calendar_supported=cal_report.calendar_supported,
+            expected_trading_days_count=cal_report.expected_trading_days_count,
+            holidays_observed_count=cal_report.observed_holidays_count,
+            observed_holidays_sample=[h.holiday_date for h in cal_report.observed_holidays[:15]],
+            special_sessions_count=cal_report.special_sessions_count,
+            missing_trading_session_count=cal_report.missing_trading_sessions_count,
+            missing_trading_sessions_sample=cal_report.missing_trading_sessions[:15],
             is_chronological=is_chronological,
             out_of_order_count=out_of_order_count,
             duplicate_date_count=duplicate_date_count,
@@ -291,6 +288,8 @@ async def validate_nse_historical_six_months(
     *,
     months_per_chunk: int = 3,
     target_months: int = 6,
+    calendar: NSETradingCalendar | None = None,
+    fail_on_missing_sessions: bool = False,
 ) -> tuple[list[HistoricalValidationResult], list[date], ProviderAvailabilitySummary]:
     """Validate 6-month historical OHLCV and corporate actions for representative stocks."""
     chunk_target = max(1, math.ceil(target_months / months_per_chunk))
@@ -371,6 +370,8 @@ async def validate_nse_historical_six_months(
                 ca_count=ca_count,
                 split_bonus_count=split_bonus_count,
                 ca_warning=ca_warning,
+                calendar=calendar,
+                fail_on_missing_sessions=fail_on_missing_sessions,
             )
             results.append(result)
             missing_sets.append(missing_set)

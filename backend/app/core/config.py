@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     nse_mcp_bhavcopy_url: str = "https://mcp.nseindia.in/bhavcopy/cm/mcp"
     nse_mcp_cmmkt_url: str = "https://mcp.nseindia.in/cmmkt/mcp"
     gdelt_doc_api_url: str = "https://api.gdeltproject.org/api/v2/doc/doc"
+    gdelt_gkg_lastupdate_url: str = "https://data.gdeltproject.org/gdeltv2/lastupdate.txt"
 
     # Shared provider resilience controls
     provider_timeout_seconds: float = Field(default=20.0, gt=0)
@@ -38,6 +39,12 @@ class Settings(BaseSettings):
     provider_retry_base_delay_seconds: float = Field(default=1.0, gt=0)
     nse_mcp_min_interval_seconds: float = Field(default=0.5, ge=0)
     gdelt_min_interval_seconds: float = Field(default=5.5, ge=0)
+    gdelt_gkg_timeout_seconds: float = Field(default=30.0, gt=0)
+    gdelt_gkg_max_download_bytes: int = Field(default=50_000_000, ge=1024)
+    gdelt_gkg_max_uncompressed_bytes: int = Field(default=250_000_000, ge=1024)
+    gdelt_gkg_max_records: int = Field(default=200, ge=1, le=50000)
+    rss_min_interval_seconds: float = Field(default=1.0, ge=0)
+    rss_max_download_bytes: int = Field(default=10_000_000, ge=1024)
     provider_user_agent: str = "FinSentinel/0.1 (academic-research)"
 
 

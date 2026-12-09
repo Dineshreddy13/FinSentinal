@@ -7,13 +7,11 @@ import httpx
 from app.core.config import Settings, get_settings
 from app.integrations.common import (
     AsyncRateLimiter,
-    ProviderClientError,
-    ProviderRateLimitError,
     ProviderResponseError,
     ProviderTransportError,
     RetryPolicy,
     parse_gdelt_seendate_to_utc,
-    parse_retry_after,
+    raise_for_provider_status,
     run_with_retries,
     utc_now,
 )
@@ -92,23 +90,7 @@ class GDELTDocAdapter:
             except httpx.TransportError as exc:
                 raise ProviderTransportError(f"GDELT transport error: {exc}") from exc
 
-            status_code = response.status_code
-            if status_code == 429:
-                retry_after = parse_retry_after(response.headers.get("retry-after"))
-                detail = response.text.strip()[:300]
-                raise ProviderRateLimitError(
-                    f"GDELT rate limit (HTTP 429): {detail}",
-                    retry_after_seconds=retry_after,
-                )
-            if status_code == 408:
-                raise ProviderTransportError("GDELT request timeout (HTTP 408)")
-            if 400 <= status_code < 500:
-                raise ProviderClientError(
-                    f"GDELT rejected query with HTTP {status_code}: {response.text.strip()[:300]}"
-                )
-            if status_code >= 500:
-                raise ProviderTransportError(f"GDELT server error HTTP {status_code}")
-
+            raise_for_provider_status(response, provider_name="GDELT")
             return response
 
         response = await run_with_retries(
