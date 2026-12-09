@@ -1,0 +1,119 @@
+# Architecture
+
+## High-Level System Overview
+
+```text
++-----------------------+        HTTP/JSON        +------------------------+
+|   Next.js Frontend    | ----------------------> |    FastAPI Backend     |
+| (App Router, TS, TW)  |                         | (Pydantic, Services)   |
++-----------------------+                         +-----------+------------+
+                                                              |
+                      +---------------------------------------+---------------------------------------+
+                      | SQLAlchemy 2.x / psycopg                                                      | Async Adapters
+                      v                                                                               v
+          +------------------------+                                                  +--------------------------------+
+          | PostgreSQL + pgvector  |                                                  | External Provider Integrations |
+          |   (Docker Compose)     |                                                  |  - NSE Market Data MCP (HTTP)  |
+          +------------------------+                                                  |  - GDELT DOC 2.0 API (HTTPS)   |
+                                                                                      +--------------------------------+
+```
+
+## Layering & Separation of Concerns
+
+The backend follows a strict domain-oriented modular layout so responsibilities stay decoupled:
+
+1. **API Layer (`backend/app/api/`)**:
+   - FastAPI routers, request/response Pydantic schemas, and HTTP status mapping.
+   - Contains no direct SQL queries or business logic.
+2. **Service / Business Logic Layer (`backend/app/services/`)**:
+   - Deterministic business workflows and domain logic.
+   - Financial computations remain strictly deterministic and independent of LLMs.
+3. **Database Layer (`backend/app/db/` & `backend/alembic/`)**:
+   - SQLAlchemy 2.x engine, session lifecycle, declarative base, ORM models, and Alembic migrations.
+4. **Core Configuration (`backend/app/core/`)**:
+   - Pydantic-settings configuration loaded from environment variables.
+5. **External Provider Integrations (`backend/app/integrations/`)**:
+   - `common.py`: Shared async rate limiting (`AsyncRateLimiter`), bounded concurrency (`asyncio.Semaphore`), controlled retries (`run_with_retries`) respecting HTTP `429` / `Retry-After` while never retrying permanent `4xx` / `ProviderClientError` failures, and UTC timestamp parsers.
+   - `market_data/`: Replaceable `MarketDataProvider` protocol, Pydantic v2 models (`HistoricalOHLCVSeries`, `MarketQuote`, `MCPServerTools`), and `NSEMarketDataMCPAdapter` using the official `mcp` Python SDK over Streamable HTTP.
+   - `news/`: Replaceable `NewsProvider` protocol, Pydantic v2 models (`NewsSearchQuery`, `NewsSearchResponse`, `NewsArticle`), and `GDELTDocAdapter` using async `httpx`.
+
+## Repository Structure
+
+```text
+FinSentinal/
+├── AGENTS.md
+├── README.md
+├── .env.example
+├── .gitignore
+├── docker-compose.yml
+├── docker/
+│   └── postgres/
+│       └── init.sql
+├── docs/
+│   ├── INDEX.md
+│   ├── PROJECT_OVERVIEW.md
+│   ├── REQUIREMENTS.md
+│   ├── ARCHITECTURE.md
+│   ├── DATA_SOURCES.md
+│   ├── DECISIONS.md
+│   └── PROJECT_STATUS.md
+├── backend/
+│   ├── pyproject.toml
+│   ├── uv.lock
+│   ├── alembic.ini
+│   ├── alembic/
+│   │   ├── env.py
+│   │   ├── script.py.mako
+│   │   └── versions/
+│   ├── app/
+│   │   ├── __init__.py
+│   │   ├── main.py
+│   │   ├── core/
+│   │   │   └── config.py
+│   │   ├── db/
+│   │   │   ├── base.py
+│   │   │   └── session.py
+│   │   ├── api/
+│   │   │   └── health.py
+│   │   ├── services/
+│   │   │   └── health.py
+│   │   └── integrations/
+│   │       ├── __init__.py
+│   │       ├── common.py
+│   │       ├── market_data/
+│   │       │   ├── __init__.py
+│   │       │   ├── base.py
+│   │       │   ├── models.py
+│   │       │   └── nse_mcp.py
+│   │       └── news/
+│   │           ├── __init__.py
+│   │           ├── base.py
+│   │           ├── models.py
+│   │           └── gdelt.py
+│   ├── scripts/
+│   │   └── smoke_providers.py
+│   └── tests/
+│       ├── test_health.py
+│       ├── test_integrations_common.py
+│       ├── test_nse_mcp_adapter.py
+│       └── test_gdelt_adapter.py
+└── frontend/
+    ├── package.json
+    ├── pnpm-lock.yaml
+    ├── tsconfig.json
+    ├── next.config.ts
+    ├── postcss.config.mjs
+    ├── eslint.config.mjs
+    └── src/
+        ├── app/
+        │   ├── globals.css
+        │   ├── layout.tsx
+        │   └── page.tsx
+        └── components/
+            └── health-status.tsx
+```
+
+## Timestamp & Data Integrity Policy
+- **UTC storage & normalization**: All persisted and normalized timestamps use timezone-aware UTC (`datetime.timezone.utc`); NSE IST timestamps (`Asia/Kolkata`) and GDELT `seendate` values are normalized to UTC.
+- **Source timestamps**: External records preserve their original provider/publication timestamp (`source_timestamp_raw`, `source_timestamp_utc` / `published_at_utc`) alongside `retrieved_at_utc`.
+- **No silent fallbacks**: If PostgreSQL or an upstream provider is unavailable, rate-limited, or returns malformed payloads, explicit errors are raised rather than fabricating data.

@@ -1,0 +1,35 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js / pnpm
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+next-env.d.ts
+*.tsbuildinfo
+
+# Local data & datasets (never commit downloaded datasets)
+data/
+datasets/
+*.csv
+*.parquet
+*.sqlite
+*.db
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

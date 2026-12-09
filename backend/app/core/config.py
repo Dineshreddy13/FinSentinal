@@ -1,0 +1,47 @@
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables or .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "FinSentinel"
+    app_env: str = "development"
+    log_level: str = "INFO"
+
+    backend_host: str = "0.0.0.0"
+    backend_port: int = 8000
+    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+
+    database_url: str = (
+        "postgresql+psycopg://finsentinel:change_me_local_dev@localhost:5432/finsentinel"
+    )
+
+    # External data-provider endpoints (free / no API keys)
+    nse_mcp_bhavcopy_url: str = "https://mcp.nseindia.in/bhavcopy/cm/mcp"
+    nse_mcp_cmmkt_url: str = "https://mcp.nseindia.in/cmmkt/mcp"
+    gdelt_doc_api_url: str = "https://api.gdeltproject.org/api/v2/doc/doc"
+
+    # Shared provider resilience controls
+    provider_timeout_seconds: float = Field(default=20.0, gt=0)
+    provider_mcp_read_timeout_seconds: float = Field(default=30.0, gt=0)
+    provider_max_concurrency: int = Field(default=2, ge=1, le=10)
+    provider_max_retries: int = Field(default=3, ge=0, le=10)
+    provider_retry_base_delay_seconds: float = Field(default=1.0, gt=0)
+    nse_mcp_min_interval_seconds: float = Field(default=0.5, ge=0)
+    gdelt_min_interval_seconds: float = Field(default=5.5, ge=0)
+    provider_user_agent: str = "FinSentinel/0.1 (academic-research)"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return a cached Settings instance."""
+    return Settings()
