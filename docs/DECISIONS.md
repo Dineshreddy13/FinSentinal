@@ -29,3 +29,9 @@
 - **Context**: Milestone 1 integrates NSE Market Data MCP (Bhavcopy and CM Market via Streamable HTTP) and GDELT DOC 2.0 API without persisting NSE data prematurely or leaking provider specifics into services/routes.
 - **Decision**: Define `MarketDataProvider` and `NewsProvider` `Protocol` interfaces under `backend/app/integrations/`, implement `NSEMarketDataMCPAdapter` (using official Python `mcp` SDK) and `GDELTDocAdapter` (using async `httpx`), and centralize `AsyncRateLimiter`, bounded concurrency (`asyncio.Semaphore`), and `RetryPolicy` in `common.py` (honoring HTTP `429`/`Retry-After` while never retrying permanent `4xx`/`ProviderClientError` errors).
 - **Consequences**: Providers can be swapped or mocked cleanly in tests without external network calls, and upstream rate limits or errors surface explicitly without fabricated fallback data.
+
+## ADR-006: Ephemeral NSE Validation Without Persistence Until Permissions Verified
+- **Status**: Accepted
+- **Context**: Milestone 2 validates 6-month historical OHLCV, corporate actions, latest quotes, and GDELT news quality across NIFTY 50 symbols. NSE Bhavcopy historical prices are unadjusted (`SPLIT`/`BONUS` ex-dates require adjustment), and NSE MCP data-retention, redistribution, and commercial/model-training permissions remain unverified.
+- **Decision**: Implement deterministic validation and aggregated feasibility reporting (`backend/app/services/data_quality.py`) strictly in memory without creating database tables, migrations, or persisting raw NSE payloads. Reports emit only aggregated counts, coverage dates, freshness metrics, and failure diagnostics.
+- **Consequences**: Zero unauthorized persistence or exposure of raw NSE data; persistence schema design remains gated on explicit verification of NSE usage terms.

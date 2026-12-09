@@ -2,6 +2,8 @@
 
 from app.integrations.market_data.base import MarketDataProvider
 from app.integrations.market_data.models import (
+    CorporateActionEvent,
+    CorporateActionSeries,
     HistoricalOHLCVSeries,
     HistoricalOHLCVSummary,
     MarketQuote,
@@ -12,6 +14,8 @@ from app.integrations.market_data.models import (
 from app.integrations.market_data.nse_mcp import NSEMarketDataMCPAdapter
 
 __all__ = [
+    "CorporateActionEvent",
+    "CorporateActionSeries",
     "HistoricalOHLCVSeries",
     "HistoricalOHLCVSummary",
     "MCPServerTools",

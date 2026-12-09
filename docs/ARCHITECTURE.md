@@ -76,6 +76,7 @@ FinSentinal/
 │   │   ├── api/
 │   │   │   └── health.py
 │   │   ├── services/
+│   │   │   ├── data_quality.py
 │   │   │   └── health.py
 │   │   └── integrations/
 │   │       ├── __init__.py
@@ -91,12 +92,14 @@ FinSentinal/
 │   │           ├── models.py
 │   │           └── gdelt.py
 │   ├── scripts/
-│   │   └── smoke_providers.py
+│   │   ├── smoke_providers.py
+│   │   └── validate_providers.py
 │   └── tests/
+│       ├── test_data_quality.py
+│       ├── test_gdelt_adapter.py
 │       ├── test_health.py
 │       ├── test_integrations_common.py
-│       ├── test_nse_mcp_adapter.py
-│       └── test_gdelt_adapter.py
+│       └── test_nse_mcp_adapter.py
 └── frontend/
     ├── package.json
     ├── pnpm-lock.yaml

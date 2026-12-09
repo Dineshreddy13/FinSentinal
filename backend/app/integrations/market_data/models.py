@@ -86,3 +86,25 @@ class MarketQuote(BaseModel):
     source_timestamp_raw: str | None = None
     updated_at_utc: datetime | None = None
     retrieved_at_utc: datetime
+
+
+class CorporateActionEvent(BaseModel):
+    """Normalized corporate action event from NSE."""
+
+    ex_date: date
+    action_type: str
+    purpose: str
+    adjustment_factor: float = 1.0
+
+
+class CorporateActionSeries(BaseModel):
+    """Normalized corporate-actions response from Bhavcopy MCP."""
+
+    provider: str = "nse_mcp_bhavcopy"
+    symbol: str
+    from_date: date
+    to_date: date
+    count: int
+    actions: list[CorporateActionEvent]
+    warning: str | None = None
+    retrieved_at_utc: datetime

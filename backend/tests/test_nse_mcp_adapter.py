@@ -279,3 +279,41 @@ def test_mcp_429_exhaustion_raises_rate_limit_error() -> None:
     adapter = NSEMarketDataMCPAdapter(_test_settings(), client_factory=fake_factory)
     with pytest.raises(ProviderRateLimitError):
         asyncio.run(adapter.get_latest_quote("INFY"))
+
+
+def test_get_corporate_actions_parses_events_and_warning() -> None:
+    @asynccontextmanager
+    async def fake_factory(url: str, timeout: float):
+        class _Client:
+            async def call_tool(self, name: str, args: dict):
+                assert name == "get_corporate_actions"
+                return _MockToolResult(
+                    {
+                        "symbol": "RELIANCE",
+                        "from": "2024-01-01",
+                        "to": "2026-12-09",
+                        "count": 1,
+                        "warning": "partial history",
+                        "actions": [
+                            {
+                                "exDate": "2024-10-28",
+                                "actionType": "BONUS",
+                                "purpose": "Bonus 1:1",
+                                "adjustmentFactor": 0.5,
+                            }
+                        ],
+                    }
+                )
+
+        yield _Client()
+
+    adapter = NSEMarketDataMCPAdapter(_test_settings(), client_factory=fake_factory)
+    ca = asyncio.run(
+        adapter.get_corporate_actions("RELIANCE", from_date="2024-01-01", to_date="2026-12-09")
+    )
+    assert ca.symbol == "RELIANCE"
+    assert ca.count == 1
+    assert ca.warning == "partial history"
+    assert ca.actions[0].action_type == "BONUS"
+    assert ca.actions[0].adjustment_factor == 0.5
+    assert ca.retrieved_at_utc.tzinfo == UTC

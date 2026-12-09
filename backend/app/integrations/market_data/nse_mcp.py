@@ -24,6 +24,8 @@ from app.integrations.common import (
     utc_now,
 )
 from app.integrations.market_data.models import (
+    CorporateActionEvent,
+    CorporateActionSeries,
     HistoricalOHLCVSeries,
     HistoricalOHLCVSummary,
     MarketQuote,
@@ -300,10 +302,14 @@ class NSEMarketDataMCPAdapter:
             else updated_at_utc
         )
 
+        raw_ltp = stock.get("lastTradedPrice")
+        if raw_ltp is None:
+            raise ProviderResponseError("CM Market cm_get_stock_quote missing 'lastTradedPrice'")
+
         return MarketQuote(
             symbol=str(stock.get("symbol") or clean_symbol),
             series=stock.get("series"),
-            last_price=float(stock["lastTradedPrice"]),
+            last_price=float(raw_ltp),
             open=float(stock["openPrice"]) if stock.get("openPrice") is not None else None,
             high=float(stock["highPrice"]) if stock.get("highPrice") is not None else None,
             low=float(stock["lowPrice"]) if stock.get("lowPrice") is not None else None,
@@ -327,5 +333,53 @@ class NSEMarketDataMCPAdapter:
             source_timestamp_utc=source_ts_utc,
             source_timestamp_raw=raw_latest_ts if isinstance(raw_latest_ts, str) else None,
             updated_at_utc=updated_at_utc,
+            retrieved_at_utc=retrieved_at,
+        )
+
+    async def get_corporate_actions(
+        self,
+        symbol: str,
+        *,
+        from_date: str | None = None,
+        to_date: str | None = None,
+    ) -> CorporateActionSeries:
+        """Fetch corporate-action events via Bhavcopy `get_corporate_actions`."""
+        clean_symbol = symbol.strip().upper()
+        if not clean_symbol:
+            raise ProviderClientError("Symbol must not be empty")
+
+        arguments = {
+            "symbol": clean_symbol,
+            "fromDate": from_date or "",
+            "toDate": to_date or "",
+        }
+        result = await self._with_client(
+            self._settings.nse_mcp_bhavcopy_url,
+            lambda c: c.call_tool("get_corporate_actions", arguments),
+        )
+        retrieved_at = utc_now()
+        payload = _extract_json_payload(result)
+
+        raw_actions = payload.get("actions")
+        if not isinstance(raw_actions, list):
+            raise ProviderResponseError("Bhavcopy get_corporate_actions missing 'actions' array")
+
+        actions = [
+            CorporateActionEvent(
+                ex_date=date.fromisoformat(row["exDate"]),
+                action_type=str(row.get("actionType") or "OTHER"),
+                purpose=str(row.get("purpose") or "").strip(),
+                adjustment_factor=float(row.get("adjustmentFactor", 1.0)),
+            )
+            for row in raw_actions
+        ]
+
+        return CorporateActionSeries(
+            symbol=str(payload.get("symbol") or clean_symbol),
+            from_date=date.fromisoformat(payload["from"]),
+            to_date=date.fromisoformat(payload["to"]),
+            count=int(payload.get("count", len(actions))),
+            actions=actions,
+            warning=payload.get("warning"),
             retrieved_at_utc=retrieved_at,
         )
