@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+
+import { AppShell } from "@/components/shell/AppShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "FinSentinel — NIFTY 50 Research & Portfolio Risk Platform",
+  title: "FinSentinel — NIFTY 50 Research & Risk Analysis",
   description:
-    "Academic multi-agent financial research and deterministic portfolio risk analysis platform focused on NIFTY 50.",
+    "Academic financial research platform displaying persisted news disclosures, extracted financial events, and local FinBERT sentiment analytics.",
 };
 
 export default function RootLayout({
@@ -14,8 +16,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-slate-950 text-slate-100 antialiased">
-        {children}
+      <body className="min-h-screen bg-[#F8FAFC] text-[#0F172A] antialiased">
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );

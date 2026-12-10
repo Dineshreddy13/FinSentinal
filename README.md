@@ -37,12 +37,16 @@ uv run alembic upgrade head
 uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Health endpoint:
+Health and read-only research API endpoints (`/api/v1`):
 ```bash
 curl -i http://localhost:8000/health
+curl -s http://localhost:8000/api/v1/dashboard/summary
+curl -s "http://localhost:8000/api/v1/news?page=1&page_size=20"
+curl -s "http://localhost:8000/api/v1/events?page=1&page_size=20"
+curl -s "http://localhost:8000/api/v1/sentiment/summary"
 ```
-- Returns `200 OK` with `"status": "ok"` and `"pgvector_enabled": true` when PostgreSQL with `pgvector` is reachable.
-- Returns `503 Service Unavailable` with `"status": "degraded"` when PostgreSQL is unreachable (no silent mock fallback).
+- `/health` returns `200 OK` with `"status": "ok"` and `"pgvector_enabled": true` when PostgreSQL with `pgvector` is reachable.
+- All endpoints return `503 Service Unavailable` when PostgreSQL is unreachable (no silent mock fallback).
 
 ### 4. Manual News Ingestion CLI
 Ingest GDELT 2.0 GKG and official NSE/RBI RSS feeds into PostgreSQL (no background scheduler):
@@ -55,13 +59,16 @@ uv run python scripts/ingest_news.py --source rss --rss-limit 10
 ```
 
 ### 5. Frontend Setup & Run
+The Next.js Server Components read `BACKEND_API_URL` server-side (defaulting to `http://localhost:8000`, never exposed to browser clients):
+
 ```bash
 cd frontend
+cp .env.example .env.local  # optional if overriding BACKEND_API_URL
 pnpm install
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000](http://localhost:3000) for **Overview** (`/`), **News Explorer** (`/news`), **Financial Events** (`/events`), and **Sentiment Analytics** (`/sentiment`). All displayed timestamps use Asia/Kolkata (`IST`).
 
 ## Verification Commands
 

@@ -23,10 +23,10 @@
 The backend follows a strict domain-oriented modular layout so responsibilities stay decoupled:
 
 1. **API Layer (`backend/app/api/`)**:
-   - FastAPI routers, request/response Pydantic schemas, and HTTP status mapping.
+   - FastAPI routers (`health.py`, `dashboard.py`, `news.py`, `events.py`, `sentiment.py`), typed Pydantic v2 response schemas (`schemas.py`), bounded pagination, filtering, and HTTP `404`/`503` status mapping.
    - Contains no direct SQL queries or business logic.
 2. **Service / Business Logic Layer (`backend/app/services/`)**:
-   - Deterministic business workflows and domain logic.
+   - Deterministic business workflows, read-query DTO hydration (`read_queries.py`), and domain logic.
    - Financial computations remain strictly deterministic and independent of LLMs.
 3. **Database & Repository Layer (`backend/app/db/` & `backend/alembic/`)**:
    - SQLAlchemy 2.x engine, session lifecycle, declarative base, ORM models (`news_sources`, `news_items`, `news_item_entities`, `ingestion_runs`, `ingestion_checkpoints`, `entities`, `entity_aliases`, `financial_events`, `event_entities`, `event_evidence`, `news_item_processing_states`, `news_item_sentiments`, `sentiment_processing_states`), PostgreSQL idempotent upserts (`repositories/`), and Alembic migrations.
@@ -83,9 +83,15 @@ FinSentinal/
 │   │   │       ├── __init__.py
 │   │   │       ├── events.py
 │   │   │       ├── news.py
+│   │   │       ├── read_views.py
 │   │   │       └── sentiment.py
 │   │   ├── api/
-│   │   │   └── health.py
+│   │   │   ├── dashboard.py
+│   │   │   ├── events.py
+│   │   │   ├── health.py
+│   │   │   ├── news.py
+│   │   │   ├── schemas.py
+│   │   │   └── sentiment.py
 │   │   ├── services/
 │   │   │   ├── data_quality.py
 │   │   │   ├── entity_resolution.py
@@ -95,6 +101,7 @@ FinSentinal/
 │   │   │   ├── health.py
 │   │   │   ├── news_ingestion.py
 │   │   │   ├── provider_feasibility.py
+│   │   │   ├── read_queries.py
 │   │   │   ├── sentiment.py
 │   │   │   ├── sentiment_evaluation.py
 │   │   │   ├── sentiment_processing.py
@@ -136,9 +143,11 @@ FinSentinal/
 │       ├── test_integrations_common.py
 │       ├── test_news_persistence_and_ingestion.py
 │       ├── test_nse_mcp_adapter.py
+│       ├── test_read_api.py
 │       ├── test_rss_and_dedup.py
 │       └── test_trading_calendar.py
 └── frontend/
+    ├── .env.example
     ├── package.json
     ├── pnpm-lock.yaml
     ├── tsconfig.json
@@ -147,11 +156,40 @@ FinSentinal/
     ├── eslint.config.mjs
     └── src/
         ├── app/
+        │   ├── error.tsx
         │   ├── globals.css
         │   ├── layout.tsx
-        │   └── page.tsx
-        └── components/
-            └── health-status.tsx
+        │   ├── loading.tsx
+        │   ├── page.tsx
+        │   ├── events/
+        │   │   ├── loading.tsx
+        │   │   ├── page.tsx
+        │   │   └── [id]/
+        │   │       └── page.tsx
+        │   ├── news/
+        │   │   ├── loading.tsx
+        │   │   ├── page.tsx
+        │   │   └── [id]/
+        │   │       └── page.tsx
+        │   └── sentiment/
+        │       ├── loading.tsx
+        │       └── page.tsx
+        ├── components/
+        │   ├── shell/
+        │   │   ├── AppShell.tsx
+        │   │   └── SidebarNav.tsx
+        │   └── ui/
+        │       ├── Badge.tsx
+        │       ├── DistributionBar.tsx
+        │       ├── FilterControls.tsx
+        │       ├── MetricCard.tsx
+        │       ├── PageHeader.tsx
+        │       ├── PaginationControls.tsx
+        │       └── StatePanels.tsx
+        └── lib/
+            ├── api.ts
+            ├── format.ts
+            └── types.ts
 ```
 
 ## Timestamp & Data Integrity Policy

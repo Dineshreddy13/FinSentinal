@@ -1,38 +1,32 @@
 # Project Status
 
-## Current Milestone: Milestone 7 — FinBERT Sentiment Intelligence (+ Input Quality Correction)
-- **State**: Complete
-- **Scope**: Local CPU-default (CUDA-capable) inference with `ProsusAI/finbert` pinned to immutable revision `0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031` (`CC BY-NC-SA 4.0`), lazy loading outside FastAPI startup and `/health`, offline `local_files_only` support, sentence-aware chunking without silent truncation, deterministic screening for generic company-only / non-descriptive RSS titles (`skipped_non_informative`, `inference_version="1.1.0"`), independent headline vs. summary scoring without neutral fallback on skipped segments, append-only PostgreSQL persistence (`news_item_sentiments`, `sentiment_processing_states`, Alembic `e843b9d9aa96`), batch processing service + CLI (`scripts/process_sentiment.py`) distinguishing processed/skipped/failed segments, unannotated human-evaluation template export + evaluation metrics, and mocked unit tests.
+## Current Milestone: Frontend Milestone 1 — Application Shell & Live Data Views
+- **State**: Complete (browser DevTools live Chrome visual inspection unverified due to `DevToolsActivePort` not enabled on host; SSR, API, error-state, build, and responsive layout classes verified)
+- **Scope**: Read-only FastAPI endpoints (`/api/v1/dashboard/summary`, `/api/v1/news`, `/api/v1/news/{id}`, `/api/v1/events`, `/api/v1/events/{id}`, `/api/v1/sentiment/summary`, `/api/v1/sentiment`), SQLAlchemy 2.x read repository (`backend/app/db/repositories/read_views.py`) + service (`backend/app/services/read_queries.py`), clean light-theme Next.js App Router research shell (`Overview /`, `News Explorer /news` + `/news/[id]`, `Financial Events /events` + `/events/[id]`, `Sentiment Analytics /sentiment`), server-only `BACKEND_API_URL` with `force-dynamic` / `no-store`, IST (`Asia/Kolkata`) timestamps, explicit skipped-sentiment separation (`null` never coerced to `neutral`), mocked FastAPI read API tests (`test_read_api.py`), and end-to-end live PostgreSQL + Next.js SSR checks.
 
-## Milestone 7 Checklist
-- [x] `ProsusAI/finbert` integrated locally via `transformers==5.27.0` + `torch==2.15.0+cu132`, pinned to immutable SHA `0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031`, with `id2label` validation, CPU default (`finbert_device="cpu"`), CUDA opt-in, lazy loading, offline cache support, and `CC BY-NC-SA 4.0` documentation
-- [x] Sentiment analysis service (`backend/app/services/sentiment.py`): three-class probabilities, predicted label, `model_confidence` (separated from factual certainty/financial impact), sentence-aware token-bounded chunking (`<=510` content tokens), SHA-256 `input_hash`, deterministic preprocessing, explicit empty/non-English skipping, and deterministic input quality screening (`assess_segment_informativeness`) skipping company-name-only/generic RSS titles independently from summaries without defaulting skipped sentiment to `neutral`
-- [x] Append-only SQLAlchemy 2.x models & Alembic migration (`e843b9d9aa96_create_finbert_sentiment_tables.py`): `news_item_sentiments` (`uq_news_item_sentiments_versioned_segment` preserving `1.0.0` outputs when `1.1.0` runs) and `sentiment_processing_states`
-- [x] Incremental repository (`backend/app/db/repositories/sentiment.py`), batch processing service (`backend/app/services/sentiment_processing.py` tracking `segments_scored`, `segments_skipped`, `segments_failed`, and `skip_reasons`), and manual CLI (`backend/scripts/process_sentiment.py`)
-- [x] Evaluation template exporter & deterministic metrics (`backend/app/services/sentiment_evaluation.py`, `backend/scripts/export_sentiment_eval_template.py`, `docs/sentiment_eval_template.json`) keeping `human_sentiment_label: null`, filtering to scored segments, and tracking `skipped_or_missing_predictions` separately from `neutral`
-- [x] Mocked unit tests (`backend/tests/test_finbert_sentiment.py`, zero downloads/network calls during `pytest`) covering generic titles, empty summaries, meaningful headlines, skipped segments without neutral fallback, failure counts, and append-only preservation
-- [x] Updated `docs/ARCHITECTURE.md`, `docs/DATA_SOURCES.md`, `docs/DECISIONS.md`, `docs/INDEX.md`, and `docs/PROJECT_STATUS.md`
+## Frontend Milestone 1 Checklist
+- [x] Read-only FastAPI routers (`backend/app/api/dashboard.py`, `news.py`, `events.py`, `sentiment.py`), Pydantic v2 response models (`backend/app/api/schemas.py`), bounded pagination (`page_size <= 50`), filters, UTC timestamps, and `SQLAlchemyError` -> HTTP `503` guard
+- [x] Separation of concerns via `ResearchReadRepository` (`backend/app/db/repositories/read_views.py`) and `ResearchQueryService` (`backend/app/services/read_queries.py`) with batch `IN` hydration and zero raw ORM exposure
+- [x] Responsive light-theme application shell (`frontend/src/components/shell/AppShell.tsx`, `SidebarNav.tsx`, `frontend/src/app/globals.css`) and reusable components (`PageHeader`, `MetricCard`, `Badge`, `DistributionBar`, `FilterBar`, `PaginationControls`, `EmptyState`, `ErrorState`, `PageLoadingSkeleton`)
+- [x] Live Server Component pages (`force-dynamic` + `cache: "no-store"` via server-only `BACKEND_API_URL`) for **Overview** (`/`), **News Explorer** (`/news`, `/news/[id]`), **Financial Events** (`/events`, `/events/[id]`), and **Sentiment Analytics** (`/sentiment`) with IST timestamp formatting (`Asia/Kolkata`)
+- [x] Strict data-integrity controls: skipped segments displayed distinctly (`Skipped — No Prediction`, never `neutral`), explicit `Model Predictions vs. Measured Accuracy` boundary (`Unmeasured`), zero hardcoded metrics or mock fallbacks
+- [x] Backend read API unit tests (`backend/tests/test_read_api.py`) and updated `README.md`, `docs/ARCHITECTURE.md`, and `docs/PROJECT_STATUS.md`
 
-## Milestone 7 Verification Log (2026-12-10)
-- `cd backend && uv run alembic current && uv run alembic check`: exited 0 (`e843b9d9aa96 (head)`, `No new upgrade operations detected.`).
-- `cd backend && uv run ruff check . && uv run ruff format --check .`: exited 0 (`66 files already formatted`, zero lint issues).
-- `cd backend && uv run pytest`: exited 0 (`63 passed in 12.17s`; mocked tests only, zero downloads or network calls).
-- Manual local-model CPU smoke test against PostgreSQL (`ProsusAI/finbert@0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031`):
-  - **Initial Baseline (`1.0.0`, cold weight download + inference)**: examined `19` items, `segments_scored=66`, `segments_inserted=66`, `duration_seconds=93.741s`, `peak_rss_mb=1872.7`.
-  - **Input-Filtered Run (`1.1.0`, offline CPU inference via `process_sentiment.py --offline --limit 100`)**: examined `19` items, `items_processed=19`, `items_failed=0`, `segments_scored=57` (`10` informative RBI headlines + `47` summary chunks across all `19` items), `segments_skipped=9` (`skip_reasons={"company_name_only_title": 9}`), `segments_failed=0`, `segments_inserted=66`, `duration_seconds=14.473s`, `peak_rss_mb=1768.63`.
-  - **Follow-up Idempotency Check (`1.1.0`, offline no-op)**: `items_examined=0`, `duration_seconds=0.027s`, `peak_rss_mb=88.7` (lazy load skipped PyTorch/FinBERT).
-  - **Append-only DB Verification**: confirmed all `66` historical `1.0.0` rows remained intact alongside all `66` new `1.1.0` rows (`9` skipped headlines carry `status='skipped_non_informative'`, `skip_reason='company_name_only_title'`, and `predicted_label=NULL`).
-- Evaluation template export (`scripts/export_sentiment_eval_template.py --limit 100 --output ../docs/sentiment_eval_template.json`): wrote `57` scored records for `1.1.0` to [sentiment_eval_template.json](./sentiment_eval_template.json); `--evaluate` reported `annotated_count=0`, `unannotated_count=57`, `skipped_or_missing_predictions=0`, `measured_accuracy=null`, `macro_f1=null`, and `model_prediction_distribution={"positive": 0, "negative": 1, "neutral": 56}`.
-
-## Unresolved Limitations (Milestone 7)
-- `ProsusAI/finbert` carries `CC BY-NC-SA 4.0` restrictions (non-commercial, ShareAlike); commercial deployment requires an alternative permissively licensed model.
-- Ground-truth human annotations have not been populated yet (`annotated_count=0` in `sentiment_eval_template.json`), so precision/recall/macro F1 on domain NIFTY/NSE/RBI texts remain unmeasured.
-- Rule-based generic-title filtering catches company-name-only and boilerplate RSS labels without adding another NLP model, so novel uncommon corporate suffixes or nuanced non-company boilerplate headers could still pass through or need future rule expansion.
-- English-only scope (`ProsusAI/finbert`); non-English text is explicitly skipped (`skipped_unsupported_language`).
+## Frontend Milestone 1 Verification Log (2026-12-10)
+- `cd backend && uv run ruff check . && uv run ruff format --check .`: exited 0 (`74 files already formatted`, zero lint issues).
+- `cd backend && uv run pytest`: exited 0 (`68 passed in 12.32s`; mocked unit tests only).
+- `cd frontend && pnpm lint && pnpm typecheck && pnpm build`: exited 0 (ESLint clean, TypeScript `tsc --noEmit` clean, Next.js `16.5.1` production build succeeded with dynamic routes `/`, `/events`, `/events/[id]`, `/news`, `/news/[id]`, `/sentiment`).
+- Live PostgreSQL + FastAPI + Next.js production verification:
+  - Backend endpoints (`/health`, `/api/v1/dashboard/summary`, `/api/v1/news?page=1&page_size=5`, `/api/v1/news/1`, `/api/v1/events?page=1&page_size=5`, `/api/v1/events/1`, `/api/v1/sentiment/summary`, `/api/v1/sentiment?page=1&page_size=20`) all returned `HTTP 200` against PostgreSQL; `/api/v1/news/999999` returned `HTTP 404`.
+  - Next.js SSR pages (`/`, `/news`, `/news/1`, `/events`, `/events/1`, `/sentiment`) all returned `HTTP 200` with `Backend Healthy` and `IST` timestamps rendered and zero `NaN%` / `Application error` strings.
+  - Unavailable-backend Error State check (`BACKEND_API_URL=http://127.0.0.1:59999` on `/`, `/news`, `/events`, `/sentiment`) returned `HTTP 200` rendering `Service Unavailable` cleanly with no fake fallback metrics.
+  - Live Chrome DevTools browser session failed to connect (`Could not find DevToolsActivePort` at `/home/burnknuckle/.config/google-chrome/DevToolsActivePort`), leaving interactive desktop/mobile browser screenshot inspection unverified on host Chrome.
 
 ---
 
 ## Previous Milestones
+- **Milestone 7 — FinBERT Sentiment Intelligence + Input Quality Correction (`2026-12-10`)**: Complete (`ProsusAI/finbert@0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031`, lazy CPU-default inference, generic RSS title filtering `1.1.0`, append-only PostgreSQL persistence, Alembic `e843b9d9aa96`, `63 passed`).
+  - Manual smoke test (`1.1.0`, offline CPU): `19` items, `segments_scored=57`, `segments_skipped=9` (`company_name_only_title`), `segments_failed=0`, `duration_seconds=14.473s`, `peak_rss_mb=1768.63`; `66` historical `1.0.0` rows preserved alongside `66` `1.1.0` rows; unannotated `57`-record template in [sentiment_eval_template.json](./sentiment_eval_template.json).
 - **Milestone 6 — Financial Event Intelligence Engine (`2026-12-09`)**: Complete (12-category event taxonomy, conservative entity resolution, 6 PostgreSQL tables, Alembic `6a06b925c3e7`, `54 passed`).
 - **Milestone 4 — News Persistence & Ingestion (`2026-12-09`)**: Complete (5 PostgreSQL tables, Alembic `05ca187a088d`, idempotent repository/service/CLI, `41 passed`).
 - **Milestone 3 — Reliable News Acquisition & Trading Calendar (`2026-12-09`)**: Complete (`NSETradingCalendar`, `GDELTGKGAdapter`, `OfficialRSSAdapter`, `37 passed`).
