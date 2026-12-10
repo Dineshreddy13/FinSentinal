@@ -84,6 +84,20 @@ This document records the external data sources integrated in FinSentinel, obser
   - **Input Quality & Language Boundaries**: English (`en`) only. Empty segments (`skipped_empty`), non-English text (`skipped_unsupported_language`), and non-informative inputs such as bare company-name RSS titles (`skipped_non_informative`, e.g., `company_name_only_title` / `generic_non_descriptive_title`) are skipped explicitly with null labels/probabilities and are never defaulted to `neutral`.
   - **Interpretation Boundary**: Softmax probabilities represent `model_confidence`, never factual certainty, financial impact, or return predictions.
 
+## 8. Local RAG Embedding Model (`BAAI/bge-small-en-v1.5`, Milestone 10)
+
+- **Model ID**: `BAAI/bge-small-en-v1.5`
+- **Pinned Immutable Revision**: `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a`
+- **License**: **MIT License** (per model card metadata on Hugging Face Hub; permits academic and local inference use cleanly without paid APIs or external hosted calls).
+- **Architecture & Vector Specification**:
+  - BERT-small (`max_position_embeddings=512`), `hidden_size=384` explicit `pgvector` dimension (`Vector(384)`), CLS token pooling (`pooling_mode_cls_token: true`) followed by L2 unit normalization.
+  - Retrieval query prefix per model documentation: `"Represent this sentence for searching relevant passages: "` (passages are embedded without prefix).
+- **Indexed Knowledge Boundary**:
+  - Indexes strictly persisted PostgreSQL `news_items` (titles and summaries, skipping generic company-only / empty inputs explicitly), structured `financial_events` with traceable `event_evidence`, and explicitly provided authorized research documents (`authorized_document`).
+  - Zero full-article web scraping and zero paid embedding APIs; model loads lazily outside FastAPI startup and `/health`.
+- **Epistemic Boundary**:
+  - Dense cosine similarity (`1 - cosine_distance`), PostgreSQL `ts_rank_cd` lexical scores, and Reciprocal Rank Fusion (`RRF`) combined scores reflect query-to-passage relevance only and never represent factual certainty, investment recommendations, or causal financial impact.
+
 ## Mandatory Compliance & Usage Rules
 1. **No NSE website scraping** and **no scraping of full RSS article pages**.
 2. **No assumed rights / no unauthorized NSE persistence**: Do not persist or redistribute NSE market data until permissions are verified.

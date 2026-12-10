@@ -65,6 +65,20 @@ class Settings(BaseSettings):
     risk_free_rate_annual: float = Field(default=0.06, ge=0.0, le=1.0)
     risk_var_confidence_level: float = Field(default=0.95, gt=0.5, lt=1.0)
 
+    # RAG Financial Research Engine (local embeddings + pgvector hybrid retrieval)
+    rag_embedding_model_id: str = "BAAI/bge-small-en-v1.5"
+    rag_embedding_model_revision: str = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+    rag_embedding_model_license: str = "MIT"
+    rag_embedding_dimension: int = Field(default=384, ge=64, le=4096)
+    rag_embedding_device: str = "cpu"
+    rag_embedding_local_files_only: bool = False
+    rag_embedding_cache_dir: str | None = None
+    rag_embedding_max_length: int = Field(default=512, ge=64, le=512)
+    rag_embedding_batch_size: int = Field(default=16, ge=1, le=128)
+    rag_chunk_size_chars: int = Field(default=900, ge=120, le=4000)
+    rag_chunk_overlap_chars: int = Field(default=150, ge=0, le=1000)
+    rag_pipeline_version: str = "1.0.0"
+
 
 @lru_cache
 def get_settings() -> Settings:

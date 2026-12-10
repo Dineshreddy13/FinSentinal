@@ -1,8 +1,10 @@
 from datetime import UTC, datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Computed,
     DateTime,
     Float,
     ForeignKey,
@@ -12,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -482,3 +485,117 @@ class PortfolioHolding(Base):
 
     portfolio: Mapped["Portfolio"] = relationship(back_populates="holdings")
     entity: Mapped["Entity"] = relationship()
+
+
+class RagDocument(Base):
+    """Normalized source document indexed for evidence-grounded RAG retrieval."""
+
+    __tablename__ = "rag_documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    source_kind: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    news_item_id: Mapped[int | None] = mapped_column(
+        ForeignKey("news_items.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    financial_event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("financial_events.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    source_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    source_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    canonical_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    published_at_utc: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+    event_category: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    normalized_text: Mapped[str] = mapped_column(Text, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    pipeline_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    embedding_model_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    embedding_model_revision: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    skip_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    indexed_at_utc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+    updated_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+
+    entities: Mapped[list["RagDocumentEntity"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
+    )
+    chunks: Mapped[list["RagDocumentChunk"]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+        order_by="RagDocumentChunk.chunk_index",
+    )
+
+
+class RagDocumentEntity(Base):
+    """Normalized company/regulator entity metadata linked to an indexed RAG document."""
+
+    __tablename__ = "rag_document_entities"
+    __table_args__ = (
+        UniqueConstraint("rag_document_id", "canonical_key", name="uq_rag_doc_entity_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rag_document_id: Mapped[int] = mapped_column(
+        ForeignKey("rag_documents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    entity_id: Mapped[int | None] = mapped_column(
+        ForeignKey("entities.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    canonical_key: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    display_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    ticker: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    resolution_status: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+
+    document: Mapped["RagDocument"] = relationship(back_populates="entities")
+    entity: Mapped["Entity | None"] = relationship()
+
+
+class RagDocumentChunk(Base):
+    """Chunked passage with local embedding vector and PostgreSQL FTS vector."""
+
+    __tablename__ = "rag_document_chunks"
+    __table_args__ = (
+        UniqueConstraint("document_id", "chunk_index", name="uq_rag_chunk_doc_index"),
+        Index("ix_rag_document_chunks_search_tsv", "search_tsv", postgresql_using="gin"),
+        Index(
+            "ix_rag_document_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("rag_documents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    chunk_text: Mapped[str] = mapped_column(Text, nullable=False)
+    chunk_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    token_count_approx: Mapped[int] = mapped_column(Integer, nullable=False)
+    char_start: Mapped[int] = mapped_column(Integer, nullable=False)
+    char_end: Mapped[int] = mapped_column(Integer, nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(Vector(384), nullable=False)
+    search_tsv: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed("to_tsvector('english', chunk_text)", persisted=True),
+        nullable=False,
+    )
+    embedding_model_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    embedding_model_revision: Mapped[str] = mapped_column(String(64), nullable=False)
+    pipeline_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+    document: Mapped["RagDocument"] = relationship(back_populates="chunks")
