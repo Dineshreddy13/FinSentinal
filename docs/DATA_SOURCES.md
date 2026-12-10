@@ -72,6 +72,18 @@ This document records the external data sources integrated in FinSentinel, obser
   - Rule-based extraction can miss nuanced phrasing outside the current 12-category rule table and emits no event when no rule matches.
   - `extraction_confidence` reflects rule-matching signal strength (`0.45`–`0.99`) and is kept strictly separate from `factual_certainty` (`official_regulatory_disclosure` vs. `unverified_media_report`).
 
+## 7. FinBERT Local Sentiment Model (Milestone 7)
+
+- **Model ID**: `ProsusAI/finbert`
+- **Pinned Immutable Revision**: `0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031`
+- **Architecture & Labels**: BERT-base (`max_position_embeddings=512`), 3-class sequence classification (`0: positive`, `1: negative`, `2: neutral`, read and validated from `config.id2label`).
+- **License & Restrictions (`CC BY-NC-SA 4.0`)**:
+  - **Attribution**: Dogu Araci (2019), *FinBERT: Financial Sentiment Analysis with Pre-trained Language Models* (`arXiv:1908.10063`, ProsusAI). Fine-tuned on **Financial PhraseBank** (Malo et al., 2014, *JASIST* 65(4):782–796, `CC BY-NC-SA 3.0`) and pre-trained on a Reuters TRC2 subset (distributed by NIST under its own access terms).
+  - **NonCommercial (`NC`)**: Restricted strictly to academic/non-commercial research inference; commercial deployment requires separate licensing.
+  - **ShareAlike (`SA`) & Inference-Only Rule**: FinSentinel uses `ProsusAI/finbert` strictly for **local inference only** (no fine-tuning or model training on NSE or news corpora).
+  - **Input Quality & Language Boundaries**: English (`en`) only. Empty segments (`skipped_empty`), non-English text (`skipped_unsupported_language`), and non-informative inputs such as bare company-name RSS titles (`skipped_non_informative`, e.g., `company_name_only_title` / `generic_non_descriptive_title`) are skipped explicitly with null labels/probabilities and are never defaulted to `neutral`.
+  - **Interpretation Boundary**: Softmax probabilities represent `model_confidence`, never factual certainty, financial impact, or return predictions.
+
 ## Mandatory Compliance & Usage Rules
 1. **No NSE website scraping** and **no scraping of full RSS article pages**.
 2. **No assumed rights / no unauthorized NSE persistence**: Do not persist or redistribute NSE market data until permissions are verified.

@@ -13,6 +13,7 @@ Welcome to the documentation for **FinSentinel**, an academic multi-agent financ
 | [PROVIDER_FEASIBILITY_ALPHA_VANTAGE.md](./PROVIDER_FEASIBILITY_ALPHA_VANTAGE.md) | Milestone 5 Alpha Vantage feasibility evaluation, BSE/NSE comparison, and ToS review. |
 | [DECISIONS.md](./DECISIONS.md) | Architecture Decision Records (ADRs) capturing key technical choices. |
 | [PROJECT_STATUS.md](./PROJECT_STATUS.md) | Current milestone progress, verification results, and open issues. |
+| [sentiment_eval_template.json](./sentiment_eval_template.json) | Unannotated human-evaluation template exported from persisted PostgreSQL news items (`human_sentiment_label: null`). |
 
 ## Related Root Files
 - [AGENTS.md](../AGENTS.md) — Persistent coding and architectural instructions for agent sessions.

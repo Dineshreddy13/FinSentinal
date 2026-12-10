@@ -29,7 +29,7 @@ The backend follows a strict domain-oriented modular layout so responsibilities 
    - Deterministic business workflows and domain logic.
    - Financial computations remain strictly deterministic and independent of LLMs.
 3. **Database & Repository Layer (`backend/app/db/` & `backend/alembic/`)**:
-   - SQLAlchemy 2.x engine, session lifecycle, declarative base, ORM models (`news_sources`, `news_items`, `news_item_entities`, `ingestion_runs`, `ingestion_checkpoints`), PostgreSQL idempotent upserts (`repositories/news.py`), and Alembic migrations.
+   - SQLAlchemy 2.x engine, session lifecycle, declarative base, ORM models (`news_sources`, `news_items`, `news_item_entities`, `ingestion_runs`, `ingestion_checkpoints`, `entities`, `entity_aliases`, `financial_events`, `event_entities`, `event_evidence`, `news_item_processing_states`, `news_item_sentiments`, `sentiment_processing_states`), PostgreSQL idempotent upserts (`repositories/`), and Alembic migrations.
    - Note: NSE market-price persistence remains intentionally excluded until NSE usage permissions are verified.
 4. **Core Configuration (`backend/app/core/`)**:
    - Pydantic-settings configuration loaded from environment variables.
@@ -39,6 +39,7 @@ The backend follows a strict domain-oriented modular layout so responsibilities 
    - `news/`: Replaceable `NewsProvider` protocol, shared `NewsArticle` / `GKGTone` / `RSSFeedResult` models, URL canonicalization and `stable_id` deduplication (`dedup.py`), incremental `GDELTGKGAdapter` (`lastupdate.txt` + MD5 verification), `OfficialRSSAdapter` (NSE & RBI feeds), and optional `GDELTDocAdapter`.
    - `backend/app/services/trading_calendar.py`: Official 2026 NSE equity holiday and special trading session calendar distinguishing scheduled closures from missing trading sessions.
    - `backend/app/services/entity_resolution.py`, `event_taxonomy.py`, `event_extraction.py`, `event_processing.py`: Deterministic financial event intelligence engine resolving entities conservatively (`resolved`/`ambiguous`/`unresolved`), classifying news across 12 extensible categories, deduplicating events via `event_fingerprint`, and tracking per-item processing state/version (`news_item_processing_states`).
+   - `backend/app/services/sentiment.py`, `sentiment_processing.py`, `sentiment_evaluation.py`: Local `ProsusAI/finbert` (immutable commit SHA `0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031`) sentiment analysis with lazy model loading, sentence-aware chunking, generic company-only/non-descriptive RSS title filtering (`skipped_non_informative`), independent headline vs. summary scoring without neutral fallback on skipped inputs, append-only PostgreSQL persistence (`news_item_sentiments`, `sentiment_processing_states`), and deterministic human-annotation evaluation metrics.
 
 ## Repository Structure
 
@@ -59,7 +60,8 @@ FinSentinal/
 │   ├── ARCHITECTURE.md
 │   ├── DATA_SOURCES.md
 │   ├── DECISIONS.md
-│   └── PROJECT_STATUS.md
+│   ├── PROJECT_STATUS.md
+│   └── sentiment_eval_template.json
 ├── backend/
 │   ├── pyproject.toml
 │   ├── uv.lock
@@ -79,7 +81,9 @@ FinSentinal/
 │   │   │   ├── session.py
 │   │   │   └── repositories/
 │   │   │       ├── __init__.py
-│   │   │       └── news.py
+│   │   │       ├── events.py
+│   │   │       ├── news.py
+│   │   │       └── sentiment.py
 │   │   ├── api/
 │   │   │   └── health.py
 │   │   ├── services/
@@ -91,6 +95,9 @@ FinSentinal/
 │   │   │   ├── health.py
 │   │   │   ├── news_ingestion.py
 │   │   │   ├── provider_feasibility.py
+│   │   │   ├── sentiment.py
+│   │   │   ├── sentiment_evaluation.py
+│   │   │   ├── sentiment_processing.py
 │   │   │   └── trading_calendar.py
 │   │   └── integrations/
 │   │       ├── __init__.py
@@ -111,8 +118,10 @@ FinSentinal/
 │   │           └── rss.py
 │   ├── scripts/
 │   │   ├── evaluate_alphavantage.py
+│   │   ├── export_sentiment_eval_template.py
 │   │   ├── ingest_news.py
 │   │   ├── process_events.py
+│   │   ├── process_sentiment.py
 │   │   ├── smoke_milestone3.py
 │   │   ├── smoke_providers.py
 │   │   └── validate_providers.py
@@ -120,6 +129,7 @@ FinSentinal/
 │       ├── test_alpha_vantage_and_feasibility.py
 │       ├── test_data_quality.py
 │       ├── test_event_intelligence.py
+│       ├── test_finbert_sentiment.py
 │       ├── test_gdelt_adapter.py
 │       ├── test_gdelt_gkg_adapter.py
 │       ├── test_health.py

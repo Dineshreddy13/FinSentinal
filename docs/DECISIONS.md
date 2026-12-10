@@ -71,3 +71,22 @@
   3. Compute `event_fingerprint` as SHA-256 over `extraction_version | event_category | utc_date_bucket | sorted_entity_scope | sorted_matched_terms` so duplicate reports of the same event merge into `event_evidence` while distinct events for the same company on the same day stay separate.
   4. Separate `extraction_confidence` from `factual_certainty` (`official_regulatory_disclosure` vs. `unverified_media_report`).
 - **Consequences**: Extraction is reproducible, auditable, and idempotent; entities outside the initial seed registry require manual review or seed expansion until future milestones.
+
+## ADR-011: Local Lazy FinBERT Inference & Append-Only Sentiment Persistence
+- **Status**: Accepted
+- **Context**: Milestone 7 adds local English financial sentiment scoring (`ProsusAI/finbert`) for persisted news headlines and summaries without paid hosted APIs, model fine-tuning, or overwriting historical model outputs.
+- **Decision**:
+  1. Pin `ProsusAI/finbert` to immutable commit SHA `0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031` (`CC BY-NC-SA 4.0`), default to CPU (`FINBERT_DEVICE=cpu` with explicit `"cuda"` opt-in), and load weights lazily on demand rather than during FastAPI startup or `/health` checks.
+  2. Validate `config.id2label` against `{positive, negative, neutral}`, split long summaries into sentence-aware chunks (`<= 510` content tokens) instead of truncating, and skip empty or non-English segments explicitly.
+  3. Persist segment scores in `news_item_sentiments` with an append-only composite unique constraint `(news_item_id, segment_type, segment_index, input_hash, model_id, model_revision, inference_version)` plus cursor tracking in `sentiment_processing_states`, ensuring new model revisions or modified inputs never overwrite prior outputs.
+  4. Provide an unannotated human-evaluation template and deterministic metrics (`accuracy`, per-class `precision`/`recall`/`F1`, `macro F1`, confusion matrix) without fabricating ground-truth labels.
+- **Consequences**: Supports reproducible offline inference, preserves full historical auditability across model upgrades, and keeps API startup fast and dependency-isolated.
+
+## ADR-012: Sentiment Input Quality Filtering & Non-Neutral Skip Semantics
+- **Status**: Accepted
+- **Context**: NSE corporate announcement and financial result RSS `<title>` fields often consist solely of company legal names (e.g., `Websol Energy System Limited`, `Gammon India Limited`) or boilerplate labels rather than descriptive event text, causing FinBERT to emit uninformative `neutral` predictions.
+- **Decision**:
+  1. Add deterministic pre-inference segment screening (`assess_segment_informativeness`) to skip company-name-only titles (`company_name_only_title`), generic boilerplate titles/labels (`generic_non_descriptive_title`), and short non-descriptive segments (`non_informative_short_segment`) with `status="skipped_non_informative"` and explicit `skip_reason`.
+  2. Evaluate headlines and summaries independently so items with a skipped generic title still score informative summaries, and keep skipped/missing segments strictly `None` across `predicted_label`, `model_confidence`, and class probabilities (enforced by model validation and counted separately in evaluation metrics; never mapped to `neutral`).
+  3. Bump default `finbert_inference_version` from `1.0.0` to `1.1.0` so existing `1.0.0` rows in `news_item_sentiments` remain preserved append-only while PostgreSQL records updated `1.1.0` predictions and skip statuses alongside `segments_scored`, `segments_skipped`, `segments_failed`, and `skip_reasons` reporting.
+- **Consequences**: Eliminates false `neutral` scores on company-only RSS headers without changing `ProsusAI/finbert` weights or introducing extra NLP models, while retaining historical provenance.

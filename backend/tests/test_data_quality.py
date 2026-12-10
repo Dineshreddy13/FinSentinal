@@ -299,6 +299,7 @@ def test_gdelt_validation_detects_canonical_duplicates_and_errors() -> None:
 
 def test_build_data_quality_report_excludes_raw_payloads() -> None:
     now = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
+    quote_now = datetime.now(UTC)
     chunks = {
         sym: {
             "today": HistoricalOHLCVSeries(
@@ -317,9 +318,9 @@ def test_build_data_quality_report_excludes_raw_payloads() -> None:
         sym: MarketQuote(
             symbol=sym,
             last_price=1234.5,
-            source_timestamp_utc=now - timedelta(minutes=2),
-            source_timestamp_raw="2026-12-09 17:28:00",
-            retrieved_at_utc=now,
+            source_timestamp_utc=quote_now - timedelta(minutes=2),
+            source_timestamp_raw=quote_now.isoformat(),
+            retrieved_at_utc=quote_now,
         )
         for sym in ("RELIANCE", "TCS", "INFY")
     }

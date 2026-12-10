@@ -50,6 +50,17 @@ class Settings(BaseSettings):
     rss_max_download_bytes: int = Field(default=10_000_000, ge=1024)
     provider_user_agent: str = "FinSentinel/0.1 (academic-research)"
 
+    # FinBERT local inference configuration (no paid APIs, inference only)
+    finbert_model_id: str = "ProsusAI/finbert"
+    finbert_model_revision: str = "0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031"
+    finbert_model_license: str = "CC BY-NC-SA 4.0"
+    finbert_device: str = "cpu"
+    finbert_local_files_only: bool = False
+    finbert_cache_dir: str | None = None
+    finbert_max_length: int = Field(default=512, ge=32, le=512)
+    finbert_batch_size: int = Field(default=16, ge=1, le=128)
+    finbert_inference_version: str = "1.1.0"
+
 
 @lru_cache
 def get_settings() -> Settings:

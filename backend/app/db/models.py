@@ -350,3 +350,74 @@ class NewsItemProcessingState(Base):
     processed_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
+
+
+class NewsItemSentiment(Base):
+    """Append-only FinBERT sentiment prediction per news segment and model revision."""
+
+    __tablename__ = "news_item_sentiments"
+    __table_args__ = (
+        UniqueConstraint(
+            "news_item_id",
+            "segment_type",
+            "segment_index",
+            "input_hash",
+            "model_id",
+            "model_revision",
+            "inference_version",
+            name="uq_news_item_sentiments_versioned_segment",
+        ),
+        Index(
+            "ix_news_item_sentiments_model_rev",
+            "model_id",
+            "model_revision",
+            "inference_version",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    news_item_id: Mapped[int] = mapped_column(
+        ForeignKey("news_items.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    segment_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    segment_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    input_hash: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    status: Mapped[str] = mapped_column(String(48), index=True, nullable=False)
+    positive_prob: Mapped[float | None] = mapped_column(Float, nullable=True)
+    negative_prob: Mapped[float | None] = mapped_column(Float, nullable=True)
+    neutral_prob: Mapped[float | None] = mapped_column(Float, nullable=True)
+    predicted_label: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
+    model_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    model_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    model_revision: Mapped[str] = mapped_column(String(64), nullable=False)
+    inference_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    device: Mapped[str] = mapped_column(String(32), nullable=False)
+    skip_reason: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    processed_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+
+
+class SentimentProcessingState(Base):
+    """Tracks latest FinBERT inference cursor and failures per news item."""
+
+    __tablename__ = "sentiment_processing_states"
+    __table_args__ = (
+        UniqueConstraint("news_item_id", name="uq_sentiment_processing_states_news_item_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    news_item_id: Mapped[int] = mapped_column(
+        ForeignKey("news_items.id", ondelete="CASCADE"), nullable=False
+    )
+    model_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    model_revision: Mapped[str] = mapped_column(String(64), nullable=False)
+    inference_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    segments_scored: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    segments_skipped: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    error_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    processed_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
