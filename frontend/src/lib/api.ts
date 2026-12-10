@@ -1,11 +1,17 @@
 import type {
+  CanonicalEntityOption,
   DashboardSummaryResponse,
   FinancialEventDetailResponse,
   HealthResponse,
+  HoldingInputDTO,
   NewsArticleDetailResponse,
   PaginatedEventsResponse,
   PaginatedNewsResponse,
+  PaginatedPortfolioEventExposureResponse,
   PaginatedSentimentResponse,
+  PortfolioDetailResponse,
+  PortfolioExposureSummaryResponse,
+  PortfolioListResponse,
   SentimentSummaryResponse,
 } from "@/lib/types";
 
@@ -181,4 +187,137 @@ export async function getSentimentList(filters: {
     status: filters.status,
     inference_version: filters.inferenceVersion,
   });
+}
+
+async function mutateBackendJson<T>(
+  path: string,
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
+  body?: unknown
+): Promise<T> {
+  const baseUrl = getBackendBaseUrl();
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      method,
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "Network error";
+    throw new BackendApiError(`Backend service unreachable (${detail})`, null);
+  }
+
+  if (!response.ok) {
+    let detail = `HTTP ${response.status}`;
+    try {
+      const errBody = (await response.json()) as { detail?: string | Array<{ msg?: string }> };
+      if (typeof errBody?.detail === "string") {
+        detail = errBody.detail;
+      } else if (Array.isArray(errBody?.detail) && errBody.detail.length > 0) {
+        detail = errBody.detail.map((d) => d.msg || "Validation error").join("; ");
+      }
+    } catch {
+      // Ignore non-JSON error payload
+    }
+    throw new BackendApiError(detail, response.status);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return (await response.json()) as T;
+}
+
+export async function getHoldableEntities(): Promise<CanonicalEntityOption[]> {
+  return fetchBackendJson<CanonicalEntityOption[]>("/api/v1/portfolios/entities");
+}
+
+export async function getPortfoliosList(
+  page = 1,
+  pageSize = 20
+): Promise<PortfolioListResponse> {
+  return fetchBackendJson<PortfolioListResponse>("/api/v1/portfolios", {
+    page,
+    page_size: pageSize,
+  });
+}
+
+export async function getPortfolioDetail(
+  portfolioId: number
+): Promise<PortfolioDetailResponse | null> {
+  try {
+    return await fetchBackendJson<PortfolioDetailResponse>(`/api/v1/portfolios/${portfolioId}`);
+  } catch (err) {
+    if (err instanceof BackendApiError && err.statusCode === 404) return null;
+    throw err;
+  }
+}
+
+export async function getPortfolioExposure(
+  portfolioId: number
+): Promise<PortfolioExposureSummaryResponse | null> {
+  try {
+    return await fetchBackendJson<PortfolioExposureSummaryResponse>(
+      `/api/v1/portfolios/${portfolioId}/exposure`
+    );
+  } catch (err) {
+    if (err instanceof BackendApiError && err.statusCode === 404) return null;
+    throw err;
+  }
+}
+
+export async function getPortfolioExposureEvents(
+  portfolioId: number,
+  filters: {
+    page?: number;
+    pageSize?: number;
+    exposureType?: string;
+    category?: string;
+  }
+): Promise<PaginatedPortfolioEventExposureResponse | null> {
+  try {
+    return await fetchBackendJson<PaginatedPortfolioEventExposureResponse>(
+      `/api/v1/portfolios/${portfolioId}/exposure/events`,
+      {
+        page: filters.page ?? 1,
+        page_size: filters.pageSize ?? 15,
+        exposure_type: filters.exposureType,
+        category: filters.category,
+      }
+    );
+  } catch (err) {
+    if (err instanceof BackendApiError && err.statusCode === 404) return null;
+    throw err;
+  }
+}
+
+export async function createPortfolioApi(payload: {
+  name: string;
+  description?: string | null;
+  holdings: HoldingInputDTO[];
+}): Promise<PortfolioDetailResponse> {
+  return mutateBackendJson<PortfolioDetailResponse>("/api/v1/portfolios", "POST", payload);
+}
+
+export async function updatePortfolioApi(
+  portfolioId: number,
+  payload: {
+    name?: string;
+    description?: string | null;
+    holdings?: HoldingInputDTO[];
+  }
+): Promise<PortfolioDetailResponse> {
+  return mutateBackendJson<PortfolioDetailResponse>(
+    `/api/v1/portfolios/${portfolioId}`,
+    "PATCH",
+    payload
+  );
+}
+
+export async function deletePortfolioApi(portfolioId: number): Promise<void> {
+  return mutateBackendJson<void>(`/api/v1/portfolios/${portfolioId}`, "DELETE");
 }

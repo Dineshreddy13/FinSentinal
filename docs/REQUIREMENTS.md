@@ -33,3 +33,15 @@ Explicitly out of scope for Milestone 0:
 - Authentication.
 - PDF report generation.
 - Redis, Kafka, or additional infrastructure.
+
+## Implemented Domain Capabilities (Through Milestone 8)
+- **News & Disclosure Persistence (Milestone 4)**: Idempotent ingestion and UTC tracking for GDELT 2.0 GKG and official NSE/RBI RSS feeds.
+- **Financial Event Intelligence (Milestone 6)**: Conservative exact/normalized alias resolution (`resolved` / `ambiguous` / `unresolved`), 12-category extensible event taxonomy, evidence linking, and SHA-256 `event_fingerprint` deduplication.
+- **Local FinBERT Sentiment & Input Screening (Milestone 7 + Input Quality Correction)**: Offline-capable CPU/CUDA local inference (`ProsusAI/finbert`), sentence-aware chunking, deterministic skipping of company-name-only / boilerplate RSS titles without neutral coercion, append-only versioned persistence, and unannotated evaluation templates.
+- **Research Web Shell & Live Views (Frontend Milestone 1)**: Light-theme Next.js SSR workspace (`Overview`, `News Explorer`, `Financial Events`, `Sentiment Analytics`) backed by typed `/api/v1` FastAPI endpoints with IST (`Asia/Kolkata`) formatting.
+- **Portfolio Management & Exposure Intelligence (Milestone 8)**:
+  - Multi-portfolio creation, atomic holding allocation management (`allocation_pct > 0`, unique company per portfolio, sum `100.00% ± 0.01%`), and deletion without market-price requirements or authentication.
+  - Deterministic direct exposure ($E = \sum w_h$ strictly for explicitly affected companies), narrowly validated sector-level exposure, and explicit unresolved/ambiguous relationship reporting with traceable rationale, supporting evidence, and no predicted loss or optimization claims.
+- **Quantitative Portfolio Risk & Scenario Engine (Milestone 9)**:
+  - Provider-independent validated price-series contracts (`AuthorizedPriceSeries`, rejecting mixed exchanges/currencies/frequencies/adjustment bases and invalid observations) and replaceable `AuthorizedHistoricalPriceProvider` interface without persisting market prices or making unnecessary provider calls.
+  - Deterministic calculation of simple/log returns, weighted portfolio returns, frequency-aware annualized return/volatility ($252$/$52$/$12$), sample covariance & correlation ($ddof=1$), Sharpe ratio, maximum drawdown, historical VaR/CVaR, and explicit user-shock scenario estimates over fixed portfolio allocations (no optimization, RL, LLMs, or loss forecasting from event exposures).

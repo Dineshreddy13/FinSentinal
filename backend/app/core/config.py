@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     finbert_batch_size: int = Field(default=16, ge=1, le=128)
     finbert_inference_version: str = "1.1.0"
 
+    # Quantitative Portfolio Risk Engine defaults
+    risk_free_rate_annual: float = Field(default=0.06, ge=0.0, le=1.0)
+    risk_var_confidence_level: float = Field(default=0.95, gt=0.5, lt=1.0)
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -6,6 +6,7 @@ import { useState } from "react";
 
 const NAV_ITEMS = [
   { href: "/", label: "Overview", description: "System counts & recent activity" },
+  { href: "/portfolios", label: "Portfolios", description: "Holdings & exposure analysis" },
   { href: "/news", label: "News Explorer", description: "Ingested articles & entities" },
   { href: "/events", label: "Financial Events", description: "Deduplicated event records" },
   { href: "/sentiment", label: "Sentiment Analytics", description: "FinBERT segments & skip reasons" },

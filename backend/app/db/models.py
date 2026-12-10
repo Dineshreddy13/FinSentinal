@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -421,3 +422,63 @@ class SentimentProcessingState(Base):
     processed_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, nullable=False
     )
+
+
+class Portfolio(Base):
+    """Academic equity portfolio referencing canonical NIFTY 50 entities (no pricing)."""
+
+    __tablename__ = "portfolios"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    base_currency: Mapped[str] = mapped_column(String(16), default="INR", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+    updated_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+
+    holdings: Mapped[list["PortfolioHolding"]] = relationship(
+        back_populates="portfolio",
+        cascade="all, delete-orphan",
+        order_by="PortfolioHolding.allocation_pct.desc()",
+    )
+
+
+class PortfolioHolding(Base):
+    """Weighted canonical entity holding belonging to one portfolio."""
+
+    __tablename__ = "portfolio_holdings"
+    __table_args__ = (
+        UniqueConstraint(
+            "portfolio_id",
+            "entity_id",
+            name="uq_portfolio_holdings_portfolio_entity",
+        ),
+        CheckConstraint(
+            "allocation_pct > 0 AND allocation_pct <= 100",
+            name="ck_portfolio_holdings_positive_pct",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    portfolio_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolios.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    entity_id: Mapped[int] = mapped_column(
+        ForeignKey("entities.id", ondelete="RESTRICT"), index=True, nullable=False
+    )
+    allocation_pct: Mapped[float] = mapped_column(Float, nullable=False)
+    notes: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, nullable=False
+    )
+    updated_at_utc: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+
+    portfolio: Mapped["Portfolio"] = relationship(back_populates="holdings")
+    entity: Mapped["Entity"] = relationship()

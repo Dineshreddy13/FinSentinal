@@ -7,6 +7,7 @@ from app.api.dashboard import router as dashboard_router
 from app.api.events import router as events_router
 from app.api.health import router as health_router
 from app.api.news import router as news_router
+from app.api.portfolios import router as portfolios_router
 from app.api.sentiment import router as sentiment_router
 from app.core.config import get_settings
 
@@ -40,6 +41,7 @@ def create_app() -> FastAPI:
     app.include_router(dashboard_router, prefix="/api/v1")
     app.include_router(news_router, prefix="/api/v1")
     app.include_router(events_router, prefix="/api/v1")
+    app.include_router(portfolios_router, prefix="/api/v1")
     app.include_router(sentiment_router, prefix="/api/v1")
     return app
 

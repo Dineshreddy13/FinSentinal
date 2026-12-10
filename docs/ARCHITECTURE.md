@@ -23,13 +23,13 @@
 The backend follows a strict domain-oriented modular layout so responsibilities stay decoupled:
 
 1. **API Layer (`backend/app/api/`)**:
-   - FastAPI routers (`health.py`, `dashboard.py`, `news.py`, `events.py`, `sentiment.py`), typed Pydantic v2 response schemas (`schemas.py`), bounded pagination, filtering, and HTTP `404`/`503` status mapping.
+   - FastAPI routers (`health.py`, `dashboard.py`, `news.py`, `events.py`, `portfolios.py`, `sentiment.py`), typed Pydantic v2 schemas (`schemas.py`, `schemas_portfolio.py`), bounded pagination, filtering, stateless quantitative risk/scenario compute routes, and HTTP `404`/`409`/`422`/`503` status mapping.
    - Contains no direct SQL queries or business logic.
 2. **Service / Business Logic Layer (`backend/app/services/`)**:
-   - Deterministic business workflows, read-query DTO hydration (`read_queries.py`), and domain logic.
-   - Financial computations remain strictly deterministic and independent of LLMs.
+   - Deterministic business workflows, read-query DTO hydration (`read_queries.py`), portfolio exposure analysis (`portfolio_exposure.py`), and quantitative portfolio risk & scenario calculations (`risk_contracts.py`, `risk_engine.py`).
+   - Financial calculations remain strictly deterministic and independent of LLMs or sentiment scores.
 3. **Database & Repository Layer (`backend/app/db/` & `backend/alembic/`)**:
-   - SQLAlchemy 2.x engine, session lifecycle, declarative base, ORM models (`news_sources`, `news_items`, `news_item_entities`, `ingestion_runs`, `ingestion_checkpoints`, `entities`, `entity_aliases`, `financial_events`, `event_entities`, `event_evidence`, `news_item_processing_states`, `news_item_sentiments`, `sentiment_processing_states`), PostgreSQL idempotent upserts (`repositories/`), and Alembic migrations.
+   - SQLAlchemy 2.x engine, session lifecycle, declarative base, ORM models (`news_sources`, `news_items`, `news_item_entities`, `ingestion_runs`, `ingestion_checkpoints`, `entities`, `entity_aliases`, `financial_events`, `event_entities`, `event_evidence`, `news_item_processing_states`, `news_item_sentiments`, `sentiment_processing_states`, `portfolios`, `portfolio_holdings`), PostgreSQL repositories (`repositories/`), and Alembic migrations.
    - Note: NSE market-price persistence remains intentionally excluded until NSE usage permissions are verified.
 4. **Core Configuration (`backend/app/core/`)**:
    - Pydantic-settings configuration loaded from environment variables.
@@ -83,6 +83,7 @@ FinSentinal/
 │   │   │       ├── __init__.py
 │   │   │       ├── events.py
 │   │   │       ├── news.py
+│   │   │       ├── portfolios.py
 │   │   │       ├── read_views.py
 │   │   │       └── sentiment.py
 │   │   ├── api/
@@ -90,7 +91,9 @@ FinSentinal/
 │   │   │   ├── events.py
 │   │   │   ├── health.py
 │   │   │   ├── news.py
+│   │   │   ├── portfolios.py
 │   │   │   ├── schemas.py
+│   │   │   ├── schemas_portfolio.py
 │   │   │   └── sentiment.py
 │   │   ├── services/
 │   │   │   ├── data_quality.py
@@ -100,8 +103,11 @@ FinSentinal/
 │   │   │   ├── event_taxonomy.py
 │   │   │   ├── health.py
 │   │   │   ├── news_ingestion.py
+│   │   │   ├── portfolio_exposure.py
 │   │   │   ├── provider_feasibility.py
 │   │   │   ├── read_queries.py
+│   │   │   ├── risk_contracts.py
+│   │   │   ├── risk_engine.py
 │   │   │   ├── sentiment.py
 │   │   │   ├── sentiment_evaluation.py
 │   │   │   ├── sentiment_processing.py
@@ -143,6 +149,8 @@ FinSentinal/
 │       ├── test_integrations_common.py
 │       ├── test_news_persistence_and_ingestion.py
 │       ├── test_nse_mcp_adapter.py
+│       ├── test_portfolios_and_exposure.py
+│       ├── test_quantitative_risk_engine.py
 │       ├── test_read_api.py
 │       ├── test_rss_and_dedup.py
 │       └── test_trading_calendar.py
@@ -171,10 +179,25 @@ FinSentinal/
         │   │   ├── page.tsx
         │   │   └── [id]/
         │   │       └── page.tsx
+        │   ├── portfolios/
+        │   │   ├── actions.ts
+        │   │   ├── loading.tsx
+        │   │   ├── page.tsx
+        │   │   ├── new/
+        │   │   │   └── page.tsx
+        │   │   └── [id]/
+        │   │       ├── loading.tsx
+        │   │       ├── page.tsx
+        │   │       └── edit/
+        │   │           └── page.tsx
         │   └── sentiment/
         │       ├── loading.tsx
         │       └── page.tsx
         ├── components/
+        │   ├── portfolios/
+        │   │   ├── AllocationBar.tsx
+        │   │   ├── DeletePortfolioButton.tsx
+        │   │   └── PortfolioBuilderForm.tsx
         │   ├── shell/
         │   │   ├── AppShell.tsx
         │   │   └── SidebarNav.tsx

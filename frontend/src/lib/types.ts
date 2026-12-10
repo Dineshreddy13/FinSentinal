@@ -244,3 +244,187 @@ export interface DashboardSummaryResponse {
   recent_events: FinancialEventListItem[];
   sources: SourceOption[];
 }
+
+export interface CanonicalEntityOption {
+  id: number;
+  canonical_key: string;
+  canonical_name: string;
+  ticker: string | null;
+  exchange: string | null;
+  entity_type: string;
+  sector: string | null;
+}
+
+export interface HoldingInputDTO {
+  entity_id: number;
+  allocation_pct: number;
+  notes?: string | null;
+}
+
+export interface PortfolioHoldingResponse {
+  id: number;
+  portfolio_id: number;
+  entity_id: number;
+  canonical_key: string;
+  canonical_name: string;
+  ticker: string | null;
+  exchange: string | null;
+  sector: string | null;
+  allocation_pct: number;
+  notes: string | null;
+  created_at_utc: string;
+  updated_at_utc: string;
+}
+
+export interface PortfolioSummaryResponse {
+  id: number;
+  name: string;
+  description: string | null;
+  base_currency: string;
+  is_active: boolean;
+  holdings_count: number;
+  total_allocation_pct: number;
+  created_at_utc: string;
+  updated_at_utc: string;
+}
+
+export interface PortfolioDetailResponse extends PortfolioSummaryResponse {
+  holdings: PortfolioHoldingResponse[];
+  sector_weights: Record<string, number>;
+}
+
+export interface PortfolioListResponse {
+  items: PortfolioSummaryResponse[];
+  total: number;
+  allocation_tolerance_pct: number;
+}
+
+export interface ExposureHoldingMatch {
+  entity_id: number;
+  canonical_key: string;
+  canonical_name: string;
+  ticker: string | null;
+  sector: string | null;
+  allocation_pct: number;
+  exposure_type: string;
+  match_method: string;
+  relationship_role: string;
+  resolution_status: string;
+  mention_text: string;
+}
+
+export interface AmbiguousOrUnresolvedMention {
+  mention_text: string;
+  resolution_status: string;
+  relationship_role: string;
+  match_method: string;
+  candidate_entity_keys: string[];
+  overlapping_portfolio_tickers: string[];
+}
+
+export interface ExposureEvidenceRef {
+  id: number;
+  news_item_id: number;
+  evidence_title: string;
+  evidence_snippet: string | null;
+  matched_terms: string[];
+  source_attribution: string;
+  canonical_url: string | null;
+  published_at_utc: string | null;
+  extraction_confidence: number;
+  factual_certainty: string;
+}
+
+export interface EventExposureDetail {
+  event_id: number;
+  event_category: string;
+  headline: string;
+  event_date_utc: string | null;
+  extraction_confidence: number;
+  factual_certainty: string;
+  resolution_status: string;
+  needs_review: boolean;
+  review_reason: string | null;
+  evidence_count: number;
+  exposure_classification: string;
+  direct_exposure_pct: number;
+  sector_exposure_pct: number;
+  direct_holdings: ExposureHoldingMatch[];
+  sector_holdings: ExposureHoldingMatch[];
+  ambiguous_or_unresolved_mentions: AmbiguousOrUnresolvedMention[];
+  evidences: ExposureEvidenceRef[];
+}
+
+export interface CompanyEventReference {
+  event_id: number;
+  event_category: string;
+  headline: string;
+  event_date_utc: string | null;
+  exposure_type: string;
+  match_method: string;
+  relationship_role: string;
+  resolution_status: string;
+  extraction_confidence: number;
+  factual_certainty: string;
+  needs_review: boolean;
+  evidence_count: number;
+}
+
+export interface CompanyExposureDetail {
+  entity_id: number;
+  canonical_key: string;
+  canonical_name: string;
+  ticker: string | null;
+  sector: string | null;
+  allocation_pct: number;
+  has_direct_exposure: boolean;
+  has_sector_exposure: boolean;
+  direct_exposure_pct: number;
+  sector_exposure_pct: number;
+  direct_event_count: number;
+  sector_event_count: number;
+  ambiguous_candidate_count: number;
+  events: CompanyEventReference[];
+}
+
+export interface SectorExposureBreakdown {
+  sector: string;
+  portfolio_weight_pct: number;
+  direct_exposed_weight_pct: number;
+  sector_exposed_weight_pct: number;
+  unique_exposed_weight_pct: number;
+  holding_count: number;
+  direct_event_count: number;
+  sector_event_count: number;
+}
+
+export interface PortfolioExposureSummaryResponse {
+  portfolio: PortfolioDetailResponse;
+  generated_at_utc: string;
+  direct_exposure_pct: number;
+  sector_exposure_pct: number;
+  unique_total_exposure_pct: number;
+  direct_holding_count: number;
+  sector_holding_count: number;
+  direct_event_count: number;
+  sector_event_count: number;
+  ambiguous_event_count: number;
+  unresolved_event_count: number;
+  ambiguous_relevant_event_count: number;
+  sector_breakdown: SectorExposureBreakdown[];
+  company_exposures: CompanyExposureDetail[];
+  top_exposed_events: EventExposureDetail[];
+  unresolved_and_ambiguous_events: EventExposureDetail[];
+  boundary_note: string;
+}
+
+export interface PaginatedPortfolioEventExposureResponse {
+  portfolio_id: number;
+  portfolio_name: string;
+  items: EventExposureDetail[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  available_categories: string[];
+}
