@@ -74,9 +74,11 @@ def test_ambiguous_and_unresolved_company_names_are_marked_for_review() -> None:
     assert "ambiguous_entity_mention" in (ev.review_reason or "")
     assert ev.entities[0].entity_id is None
     assert set(ev.entities[0].candidate_entity_keys) == {
+        "NSE:TATACONSUM",
         "NSE:TATAMOTORS",
         "NSE:TATASTEEL",
         "NSE:TCS",
+        "NSE:TMPV",
     }
 
     unresolved_item = _make_item(

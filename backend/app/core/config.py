@@ -79,6 +79,14 @@ class Settings(BaseSettings):
     rag_chunk_overlap_chars: int = Field(default=150, ge=0, le=1000)
     rag_pipeline_version: str = "1.0.0"
 
+    # Local Ollama & Multi-Agent Orchestration (no paid APIs, no auto-pull)
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen2.5-coder:3b"
+    ollama_timeout_seconds: float = Field(default=60.0, ge=1.0, le=300.0)
+    assistant_max_concurrency: int = Field(default=3, ge=1, le=8)
+    assistant_agent_timeout_seconds: float = Field(default=20.0, ge=1.0, le=120.0)
+    assistant_orchestrator_version: str = "1.0.0"
+
 
 @lru_cache
 def get_settings() -> Settings:

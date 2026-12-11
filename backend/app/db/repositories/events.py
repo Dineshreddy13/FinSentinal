@@ -51,7 +51,7 @@ class EventRepository:
                     exchange=spec.exchange,
                     entity_type=spec.entity_type,
                     sector=spec.sector,
-                    is_active=True,
+                    is_active=spec.is_active,
                     created_at_utc=now,
                     updated_at_utc=now,
                 )
@@ -63,6 +63,7 @@ class EventRepository:
                         "exchange": spec.exchange,
                         "entity_type": spec.entity_type,
                         "sector": spec.sector,
+                        "is_active": spec.is_active,
                         "updated_at_utc": now,
                     },
                 )

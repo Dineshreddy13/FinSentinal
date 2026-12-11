@@ -10,7 +10,8 @@ FinSentinel is an academic multi-agent financial research and portfolio risk ana
   - `app/core/`: Settings and core runtime utilities.
   - `app/db/`: SQLAlchemy engine, session management, and declarative base (`alembic/` for migrations).
   - `app/api/`: FastAPI route handlers (transport layer only).
-  - `app/services/`: Deterministic business logic and orchestration services.
+  - `app/services/`: Deterministic business logic and orchestration services (`agents/` for multi-agent orchestration).
+  - `app/integrations/`: External data-provider and local Ollama LLM HTTP adapters.
   - `tests/`: `pytest` test suite.
 - `frontend/`: Next.js App Router application (TypeScript, Tailwind CSS, `pnpm`).
 - `docs/`: Project specification, architecture, data-source constraints, ADRs, and milestone status.
@@ -24,6 +25,7 @@ FinSentinel is an academic multi-agent financial research and portfolio risk ana
 5. **No fabricated data**: Never fabricate financial data or silently fall back to mock data on provider/DB failure.
 6. **Minimalism**: Keep files focused and reasonably small; avoid unnecessary abstractions, dependencies, and empty modules.
 7. **Documentation sync**: Update relevant files in `docs/` (including `docs/DECISIONS.md` and `docs/PROJECT_STATUS.md`) whenever architecture or decisions change.
+8. **Local-only inference & non-advice boundaries**: FinBERT, RAG embeddings, and Ollama multi-agent orchestration run strictly locally using pinned revisions or already-installed models (no auto-pulling, no paid inference APIs). Agents are invoked strictly through an allowlisted registry without recursion, and assistant responses must never generate personalized buy/sell instructions.
 
 ## Data-Source Rules
 - **No scraping / no unauthorized retention**: Do not scrape NSE websites or assume commercial, redistribution, or model-training rights on NSE data.

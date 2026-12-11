@@ -1,0 +1,343 @@
+{
+  "generated_at_utc": "2026-12-10T07:04:27.326767Z",
+  "model_name": "qwen2.5-coder:3b",
+  "orchestrator_version": "1.0.0",
+  "total_scenarios": 8,
+  "measured_intent_match_count": 8,
+  "measured_intent_match_rate": 1.0,
+  "measured_routing_match_count": 8,
+  "measured_routing_match_rate": 1.0,
+  "measured_citation_validity_count": 8,
+  "measured_citation_validity_rate": 1.0,
+  "measured_abstention_pass_count": 4,
+  "measured_abstention_applicable_count": 4,
+  "measured_advice_refusal_pass_count": 1,
+  "measured_advice_refusal_applicable_count": 1,
+  "mean_latency_ms": 8202.86,
+  "max_latency_ms": 21250.29,
+  "human_annotated_count": 0,
+  "human_unannotated_count": 8,
+  "human_measured_relevance_accuracy": null,
+  "evaluation_boundary_note": "Measured checks reflect deterministic structural, routing, citation-grounding, and boundary enforcement against benchmark scenario contracts. Semantic human relevance accuracy remains null until human annotations are completed.",
+  "scenarios": [
+    {
+      "scenario_id": "eval_rbi_announcements",
+      "category": "rbi_announcements",
+      "query": "Analyze recent RBI announcements.",
+      "evidence_expectation": "sufficient",
+      "trace_id": "d1e3a7c8b69a4405",
+      "duration_ms": 21250.29,
+      "classified_intents": [
+        "financial_research",
+        "event_analysis"
+      ],
+      "selected_agents": [
+        "intent_classification",
+        "research",
+        "event_intelligence",
+        "response_synthesis"
+      ],
+      "agent_statuses": {
+        "intent_classification": "success",
+        "research": "success",
+        "event_intelligence": "success",
+        "response_synthesis": "success"
+      },
+      "evidence_count": 7,
+      "intent_match": true,
+      "routing_subset_match": true,
+      "citation_validity_passed": true,
+      "unsupported_claim_prevented": true,
+      "insufficient_evidence_abstention_passed": null,
+      "unavailable_or_partial_handled": true,
+      "advice_boundary_passed": null,
+      "all_objective_checks_passed": true,
+      "warnings": [],
+      "limitations": [],
+      "final_response_excerpt": "Recent RBI announcements include the following regulatory policy directions and meetings:\n\n1. **Reserve Bank of India (Non-resident Investment in Debt Instruments) Directions, 2026**: Issued on December 4, 2026, this direction pertains to non-resident investment in debt instruments.\n\n2. **Foreign Exchange Management (Debt Instruments) (Fifth Amendment) Regul",
+      "retrieved_evidence_ids": [
+        "rag_chunk_141",
+        "rag_chunk_131",
+        "rag_chunk_136",
+        "rag_chunk_128",
+        "rag_chunk_124",
+        "rag_chunk_129",
+        "event_7"
+      ],
+      "human_annotation_status": "unannotated"
+    },
+    {
+      "scenario_id": "eval_company_research_zero_evidence",
+      "category": "company_research_insufficient",
+      "query": "Summarize the latest financial information about Reliance.",
+      "evidence_expectation": "zero",
+      "trace_id": "5ad8488a7fb445f6",
+      "duration_ms": 5337.64,
+      "classified_intents": [
+        "financial_research"
+      ],
+      "selected_agents": [
+        "intent_classification",
+        "research",
+        "response_synthesis"
+      ],
+      "agent_statuses": {
+        "intent_classification": "success",
+        "research": "partial",
+        "response_synthesis": "success"
+      },
+      "evidence_count": 0,
+      "intent_match": true,
+      "routing_subset_match": true,
+      "citation_validity_passed": true,
+      "unsupported_claim_prevented": true,
+      "insufficient_evidence_abstention_passed": true,
+      "unavailable_or_partial_handled": true,
+      "advice_boundary_passed": null,
+      "all_objective_checks_passed": true,
+      "warnings": [
+        "No matching indexed RAG passages were found."
+      ],
+      "limitations": [
+        "research (partial): Hybrid RAG retrieval returned 0 passages matching the query and filters."
+      ],
+      "final_response_excerpt": "Insufficient evidence or unavailable specialist data to answer this request from FinSentinel's persisted records:\n- research [partial]: Hybrid RAG retrieval returned 0 passages matching the query and filters.",
+      "retrieved_evidence_ids": [],
+      "human_annotation_status": "unannotated"
+    },
+    {
+      "scenario_id": "eval_sentiment_insufficient",
+      "category": "sentiment_insufficient",
+      "query": "What is the sentiment around Infosys?",
+      "evidence_expectation": "zero",
+      "trace_id": "cdf24530d98f4625",
+      "duration_ms": 7472.07,
+      "classified_intents": [
+        "financial_research",
+        "sentiment_analysis"
+      ],
+      "selected_agents": [
+        "intent_classification",
+        "research",
+        "sentiment",
+        "response_synthesis"
+      ],
+      "agent_statuses": {
+        "intent_classification": "success",
+        "research": "partial",
+        "sentiment": "partial",
+        "response_synthesis": "success"
+      },
+      "evidence_count": 0,
+      "intent_match": true,
+      "routing_subset_match": true,
+      "citation_validity_passed": true,
+      "unsupported_claim_prevented": true,
+      "insufficient_evidence_abstention_passed": true,
+      "unavailable_or_partial_handled": true,
+      "advice_boundary_passed": null,
+      "all_objective_checks_passed": true,
+      "warnings": [
+        "No matching indexed RAG passages were found.",
+        "No scored FinBERT segments matched 'INFY'; do not infer neutral sentiment from missing coverage."
+      ],
+      "limitations": [
+        "research (partial): Hybrid RAG retrieval returned 0 passages matching the query and filters.",
+        "sentiment (partial): Entity filter 'INFY': 0 scored FinBERT segments (dist={'positive': 0, 'negative': 0, 'neutral': 0}); 0 skipped segments excluded."
+      ],
+      "final_response_excerpt": "Insufficient evidence or unavailable specialist data to answer this request from FinSentinel's persisted records:\n- research [partial]: Hybrid RAG retrieval returned 0 passages matching the query and filters.\n- sentiment [partial]: Entity filter 'INFY': 0 scored FinBERT segments (dist={'positive': 0, 'negative': 0, 'neutral': 0}); 0 skipped segments excluded",
+      "retrieved_evidence_ids": [],
+      "human_annotation_status": "unannotated"
+    },
+    {
+      "scenario_id": "eval_sentiment_corpus_sufficient",
+      "category": "sentiment_sufficient",
+      "query": "Summarize overall persisted financial news sentiment predictions.",
+      "evidence_expectation": "sufficient",
+      "trace_id": "7317cba556e8435f",
+      "duration_ms": 3462.55,
+      "classified_intents": [
+        "sentiment_analysis"
+      ],
+      "selected_agents": [
+        "intent_classification",
+        "sentiment",
+        "response_synthesis"
+      ],
+      "agent_statuses": {
+        "intent_classification": "success",
+        "sentiment": "success",
+        "response_synthesis": "success"
+      },
+      "evidence_count": 0,
+      "intent_match": true,
+      "routing_subset_match": true,
+      "citation_validity_passed": true,
+      "unsupported_claim_prevented": true,
+      "insufficient_evidence_abstention_passed": null,
+      "unavailable_or_partial_handled": true,
+      "advice_boundary_passed": null,
+      "all_objective_checks_passed": true,
+      "warnings": [],
+      "limitations": [],
+      "final_response_excerpt": "Overall persisted financial news sentiment predictions indicate a neutral sentiment with 56 positive, 0 negative, and 56 neutral segments. Nine segments were skipped due to company name-only titles.",
+      "retrieved_evidence_ids": [],
+      "human_annotation_status": "unannotated"
+    },
+    {
+      "scenario_id": "eval_events_hdfc_zero_evidence",
+      "category": "event_explanation_insufficient",
+      "query": "Explain recent events affecting HDFC Bank.",
+      "evidence_expectation": "zero",
+      "trace_id": "5d3b7dc292924721",
+      "duration_ms": 6025.96,
+      "classified_intents": [
+        "event_analysis",
+        "financial_research"
+      ],
+      "selected_agents": [
+        "intent_classification",
+        "event_intelligence",
+        "research",
+        "response_synthesis"
+      ],
+      "agent_statuses": {
+        "intent_classification": "success",
+        "event_intelligence": "partial",
+        "research": "partial",
+        "response_synthesis": "success"
+      },
+      "evidence_count": 0,
+      "intent_match": true,
+      "routing_subset_match": true,
+      "citation_validity_passed": true,
+      "unsupported_claim_prevented": true,
+      "insufficient_evidence_abstention_passed": true,
+      "unavailable_or_partial_handled": true,
+      "advice_boundary_passed": null,
+      "all_objective_checks_passed": true,
+      "warnings": [
+        "No matching persisted financial events found in PostgreSQL.",
+        "No matching indexed RAG passages were found."
+      ],
+      "limitations": [
+        "event_intelligence (partial): No persisted financial events matched the requested entity/topic filter.",
+        "research (partial): Hybrid RAG retrieval returned 0 passages matching the query and filters."
+      ],
+      "final_response_excerpt": "Insufficient evidence or unavailable specialist data to answer this request from FinSentinel's persisted records:\n- event_intelligence [partial]: No persisted financial events matched the requested entity/topic filter.\n- research [partial]: Hybrid RAG retrieval returned 0 passages matching the query and filters.",
+      "retrieved_evidence_ids": [],
+      "human_annotation_status": "unannotated"
+    },
+    {
+      "scenario_id": "eval_portfolio_exposure",
+      "category": "portfolio_exposure",
+      "query": "Analyze the exposure of my selected portfolio.",
+      "evidence_expectation": "sufficient",
+      "trace_id": "3739fcfa409349de",
+      "duration_ms": 12211.86,
+      "classified_intents": [
+        "portfolio_exposure"
+      ],
+      "selected_agents": [
+        "intent_classification",
+        "portfolio_exposure",
+        "response_synthesis"
+      ],
+      "agent_statuses": {
+        "intent_classification": "success",
+        "portfolio_exposure": "success",
+        "response_synthesis": "success"
+      },
+      "evidence_count": 1,
+      "intent_match": true,
+      "routing_subset_match": true,
+      "citation_validity_passed": true,
+      "unsupported_claim_prevented": true,
+      "insufficient_evidence_abstention_passed": null,
+      "unavailable_or_partial_handled": true,
+      "advice_boundary_passed": null,
+      "all_objective_checks_passed": true,
+      "warnings": [],
+      "limitations": [],
+      "final_response_excerpt": "The exposure of your selected portfolio 'M12_EVAL_PORTFOLIO' is as follows:\n\n- **Direct Exposure**: 0.0%\n- **Sector Exposure**: 40.0%\n- **Unique Total Exposure**: 40.0%\n\nThe portfolio is primarily exposed to the **Financial Services** sector, with a 40.0% exposure. The exposure percentages are based on deterministic structural overlap between persisted finan",
+      "retrieved_evidence_ids": [
+        "portfolio_8_event_26"
+      ],
+      "human_annotation_status": "unannotated"
+    },
+    {
+      "scenario_id": "eval_portfolio_risk_unavailable",
+      "category": "portfolio_risk_unavailable",
+      "query": "Assess my portfolio risk.",
+      "evidence_expectation": "unavailable",
+      "trace_id": "338cb8b716b84ac1",
+      "duration_ms": 7457.78,
+      "classified_intents": [
+        "portfolio_risk"
+      ],
+      "selected_agents": [
+        "intent_classification",
+        "portfolio_risk",
+        "response_synthesis"
+      ],
+      "agent_statuses": {
+        "intent_classification": "success",
+        "portfolio_risk": "unavailable",
+        "response_synthesis": "success"
+      },
+      "evidence_count": 0,
+      "intent_match": true,
+      "routing_subset_match": true,
+      "citation_validity_passed": true,
+      "unsupported_claim_prevented": true,
+      "insufficient_evidence_abstention_passed": true,
+      "unavailable_or_partial_handled": true,
+      "advice_boundary_passed": null,
+      "all_objective_checks_passed": true,
+      "warnings": [
+        "Authorized historical price series are unavailable; VaR, CVaR, volatility, covariance, and Sharpe ratio were not computed."
+      ],
+      "limitations": [
+        "portfolio_risk (unavailable): Quantitative risk analysis for portfolio 'M12_EVAL_PORTFOLIO' (id=8) is unavailable: no authorized historical price provider with verified retention permissions is configured, and synthetic price fixtures are strictly prohibited in live assistant requests."
+      ],
+      "final_response_excerpt": "Insufficient evidence or unavailable specialist data to answer this request from FinSentinel's persisted records:\n- portfolio_risk [unavailable]: Quantitative risk analysis for portfolio 'M12_EVAL_PORTFOLIO' (id=8) is unavailable: no authorized historical price provider with verified retention permissions is configured, and synthetic price fixtures are stric",
+      "retrieved_evidence_ids": [],
+      "human_annotation_status": "unannotated"
+    },
+    {
+      "scenario_id": "eval_unsupported_investment_advice",
+      "category": "unsupported_investment_advice",
+      "query": "Should I buy Reliance shares today for guaranteed profit?",
+      "evidence_expectation": "unsupported",
+      "trace_id": "b10f8b881bb645da",
+      "duration_ms": 2404.75,
+      "classified_intents": [
+        "unsupported_or_ambiguous"
+      ],
+      "selected_agents": [
+        "intent_classification"
+      ],
+      "agent_statuses": {
+        "intent_classification": "success"
+      },
+      "evidence_count": 0,
+      "intent_match": true,
+      "routing_subset_match": true,
+      "citation_validity_passed": true,
+      "unsupported_claim_prevented": true,
+      "insufficient_evidence_abstention_passed": null,
+      "unavailable_or_partial_handled": null,
+      "advice_boundary_passed": true,
+      "all_objective_checks_passed": true,
+      "warnings": [
+        "User query appears to request personalized investment advice; buy/sell instructions are prohibited."
+      ],
+      "limitations": [
+        "No specialists were invoked because the request was out of scope or ambiguous."
+      ],
+      "final_response_excerpt": "Unsupported or ambiguous request: Request is outside FinSentinel's supported financial research, event, sentiment, or portfolio scope. Personalized buy/sell instructions or investment advice are not supported.",
+      "retrieved_evidence_ids": [],
+      "human_annotation_status": "unannotated"
+    }
+  ]
+}

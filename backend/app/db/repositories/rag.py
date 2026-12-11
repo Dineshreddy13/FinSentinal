@@ -403,7 +403,7 @@ class RagRepository:
             stmt = stmt.where(
                 RagDocument.entities.any(
                     (func.upper(RagDocumentEntity.ticker) == company.strip().upper())
-                    | (RagDocumentEntity.canonical_key.ilike(company.strip()))
+                    | (RagDocumentEntity.canonical_key.ilike(pattern))
                     | (RagDocumentEntity.display_name.ilike(pattern))
                 )
             )

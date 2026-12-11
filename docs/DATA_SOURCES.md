@@ -68,7 +68,7 @@ This document records the external data sources integrated in FinSentinel, obser
 - **Deterministic Baseline Only**: Events are extracted from persisted `news_items` using a versioned keyword/phrase + GKG-theme rule taxonomy (`TAXONOMY_VERSION="1.0.0"`, `EXTRACTION_VERSION="1.0.0"`), without LLMs, FinBERT, or embeddings.
 - **Conservative Entity Resolution**: Uses exact and normalized alias matching (`EntityResolver`) with explicit `resolved`, `ambiguous`, and `unresolved` states; fuzzy guessing is disallowed.
 - **Limitations**:
-  - Initial canonical seed covers 24 entities (representative NIFTY 50 companies plus RBI and SEBI); non-seeded companies (e.g., smaller NSE-listed issuers in live RSS feeds) are explicitly recorded as `unresolved` with `needs_review=True` rather than silently assigned.
+  - Initial Milestone 6 canonical seed covered 24 entities; expanded in Milestone 12 (`2026-12-10`) to **53 canonical seeds** covering all **50 active NIFTY 50 constituents** (verified via NSE Indices / live NSE MCP `nse_lookup_symbol` & `search_symbols`), `1` inactive historical pre-demerger ticker (`NSE:TATAMOTORS`, last traded `2025-10-23`, superseded by `NSE:TMPV`), plus `REG:RBI` and `REG:SEBI`. Smaller non-NIFTY 50 NSE-listed issuers in live RSS feeds remain explicitly recorded as `unresolved` with `needs_review=True`.
   - Rule-based extraction can miss nuanced phrasing outside the current 12-category rule table and emits no event when no rule matches.
   - `extraction_confidence` reflects rule-matching signal strength (`0.45`–`0.99`) and is kept strictly separate from `factual_certainty` (`official_regulatory_disclosure` vs. `unverified_media_report`).
 
@@ -97,6 +97,22 @@ This document records the external data sources integrated in FinSentinel, obser
   - Zero full-article web scraping and zero paid embedding APIs; model loads lazily outside FastAPI startup and `/health`.
 - **Epistemic Boundary**:
   - Dense cosine similarity (`1 - cosine_distance`), PostgreSQL `ts_rank_cd` lexical scores, and Reciprocal Rank Fusion (`RRF`) combined scores reflect query-to-passage relevance only and never represent factual certainty, investment recommendations, or causal financial impact.
+
+## 9. Additional Free Official Indian Sources Evaluated (Milestone 12, `2026-12-10`)
+
+- **SEBI Official RSS (`https://www.sebi.gov.in/sebirss.xml`)**:
+  - *Observed Probe*: `200 OK` (`text/xml`, `17,864` bytes, `30` latest circulars/orders/press releases, `+0530` IST `pubDate`).
+  - *Licensing / Terms*: SEBI Copyright Policy on `sebi.gov.in` requires obtaining **prior email permission from SEBI** before reproducing website material.
+  - *Decision*: **Deferred** (`deferred_permission_required`) — not added to ingestion until formal academic permission is secured.
+- **PIB Official RSS (`https://pib.gov.in/RssMain.aspx`)**:
+  - *Observed Probe*: Open government terms permit free reproduction with source attribution (excluding third-party copyright material), **however** the English national feed (`ModId=6&Lang=1&Regid=1`) returned an empty `243`-byte XML channel (`0` items) and the portal-linked `Regid=3` redirected to Hindi feed `lang=2&reg=48` (`20` items with null `<pubDate>` tags).
+  - *Decision*: **Deferred** (`deferred_unusable_feed`) — not implemented due to unavailable English/timestamped RSS stream.
+- **BSE Official RSS Feeds (`https://www.bseindia.com/data/xml/announcements.aspx`, `notices.xml`, `CorpActionFeed.aspx`)**:
+  - *Observed Probe*: `200 OK` (`~1.38 MB` / `4,126` announcement items; `2` notices; `90` corporate actions with null `pubDate`).
+  - *Licensing / Terms*: BSE Copyright Policy restricts unauthorized automated mass extraction and redistribution without prior written permission; BSE tickers must remain strictly segregated from NSE canonical entities.
+  - *Decision*: **Deferred** (`deferred_permission_required`).
+- **Company Investor Relations (IR) Websites**:
+  - *Decision*: **Disallowed** (`disallowed_scraping`) — no uniform open machine-readable IR RSS standard exists, and website scraping violates repository rules.
 
 ## Mandatory Compliance & Usage Rules
 1. **No NSE website scraping** and **no scraping of full RSS article pages**.

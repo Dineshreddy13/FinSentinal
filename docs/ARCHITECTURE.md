@@ -23,11 +23,11 @@
 The backend follows a strict domain-oriented modular layout so responsibilities stay decoupled:
 
 1. **API Layer (`backend/app/api/`)**:
-   - FastAPI routers (`health.py`, `dashboard.py`, `news.py`, `events.py`, `portfolios.py`, `rag.py`, `sentiment.py`), typed Pydantic v2 schemas (`schemas.py`, `schemas_portfolio.py`, `schemas_rag.py`), bounded pagination, filtering, stateless quantitative risk/scenario compute routes, hybrid RAG knowledge ingestion/retrieval endpoints (`/api/v1/rag/*`), and HTTP `404`/`409`/`422`/`503` status mapping.
+   - FastAPI routers (`assistant.py`, `health.py`, `dashboard.py`, `news.py`, `events.py`, `portfolios.py`, `rag.py`, `sentiment.py`), typed Pydantic v2 schemas (`schemas.py`, `schemas_portfolio.py`, `schemas_rag.py`), bounded pagination, filtering, stateless quantitative risk/scenario compute routes, hybrid RAG knowledge ingestion/retrieval endpoints (`/api/v1/rag/*`), allowlisted multi-agent orchestration endpoints (`/api/v1/assistant/*`), and HTTP `404`/`409`/`422`/`503` status mapping.
    - Contains no direct SQL queries or business logic.
 2. **Service / Business Logic Layer (`backend/app/services/`)**:
-   - Deterministic business workflows, read-query DTO hydration (`read_queries.py`), portfolio exposure analysis (`portfolio_exposure.py`), quantitative portfolio risk & scenario calculations (`risk_contracts.py`, `risk_engine.py`), and local evidence-grounded RAG indexing & hybrid RRF retrieval (`rag_embeddings.py`, `rag_processing.py`, `rag_ingestion.py`, `rag_retrieval.py`).
-   - Financial calculations and hybrid retrieval remain strictly deterministic and independent of LLMs or sentiment scores.
+   - Deterministic business workflows, read-query DTO hydration (`read_queries.py`), portfolio exposure analysis (`portfolio_exposure.py`), quantitative portfolio risk & scenario calculations (`risk_contracts.py`, `risk_engine.py`), local evidence-grounded RAG indexing & hybrid RRF retrieval (`rag_embeddings.py`, `rag_processing.py`, `rag_ingestion.py`, `rag_retrieval.py`), and multi-agent orchestration (`agents/contracts.py`, `agents/specialists.py`, `agents/orchestrator.py`).
+   - Financial calculations, event matching, and evidence validation remain strictly deterministic; LLM responsibilities are restricted cleanly to structured intent classification and grounded response synthesis.
 3. **Database & Repository Layer (`backend/app/db/` & `backend/alembic/`)**:
    - SQLAlchemy 2.x engine, session lifecycle, declarative base, ORM models (`news_sources`, `news_items`, `news_item_entities`, `ingestion_runs`, `ingestion_checkpoints`, `entities`, `entity_aliases`, `financial_events`, `event_entities`, `event_evidence`, `news_item_processing_states`, `news_item_sentiments`, `sentiment_processing_states`, `portfolios`, `portfolio_holdings`, `rag_documents`, `rag_document_entities`, `rag_document_chunks`), PostgreSQL repositories (`repositories/`), and Alembic migrations.
    - Note: NSE market-price persistence remains intentionally excluded until NSE usage permissions are verified.
@@ -61,6 +61,9 @@ FinSentinal/
 │   ├── DATA_SOURCES.md
 │   ├── DECISIONS.md
 │   ├── PROJECT_STATUS.md
+│   ├── agent_evaluation_report.json
+│   ├── assistant_eval_template.json
+│   ├── knowledge_coverage_report.json
 │   └── sentiment_eval_template.json
 ├── backend/
 │   ├── pyproject.toml
@@ -81,13 +84,16 @@ FinSentinal/
 │   │   │   ├── session.py
 │   │   │   └── repositories/
 │   │   │       ├── __init__.py
+│   │   │       ├── assistant.py
+│   │   │       ├── coverage.py
 │   │   │       ├── events.py
 │   │   │       ├── news.py
-│   │   │   │   ├── portfolios.py
-│   │   │   │   ├── rag.py
-│   │   │   │   ├── read_views.py
-│   │   │   │   └── sentiment.py
+│   │   │       ├── portfolios.py
+│   │   │       ├── rag.py
+│   │   │       ├── read_views.py
+│   │   │       └── sentiment.py
 │   │   ├── api/
+│   │   │   ├── assistant.py
 │   │   │   ├── dashboard.py
 │   │   │   ├── events.py
 │   │   │   ├── health.py
@@ -99,12 +105,19 @@ FinSentinal/
 │   │   │   ├── schemas_rag.py
 │   │   │   └── sentiment.py
 │   │   ├── services/
+│   │   │   ├── agents/
+│   │   │   │   ├── __init__.py
+│   │   │   │   ├── contracts.py
+│   │   │   │   ├── orchestrator.py
+│   │   │   │   └── specialists.py
+│   │   │   ├── agent_evaluation.py
 │   │   │   ├── data_quality.py
 │   │   │   ├── entity_resolution.py
 │   │   │   ├── event_extraction.py
 │   │   │   ├── event_processing.py
 │   │   │   ├── event_taxonomy.py
 │   │   │   ├── health.py
+│   │   │   ├── knowledge_coverage.py
 │   │   │   ├── news_ingestion.py
 │   │   │   ├── portfolio_exposure.py
 │   │   │   ├── provider_feasibility.py
@@ -122,6 +135,9 @@ FinSentinal/
 │   │   └── integrations/
 │   │       ├── __init__.py
 │   │       ├── common.py
+│   │       ├── llm/
+│   │       │   ├── __init__.py
+│   │       │   └── ollama.py
 │   │       ├── market_data/
 │   │       │   ├── __init__.py
 │   │       │   ├── alpha_vantage.py
@@ -137,12 +153,14 @@ FinSentinal/
 │   │           ├── models.py
 │   │           └── rss.py
 │   ├── scripts/
+│   │   ├── audit_and_evaluate.py
 │   │   ├── evaluate_alphavantage.py
 │   │   ├── export_sentiment_eval_template.py
 │   │   ├── ingest_news.py
 │   │   ├── ingest_rag.py
 │   │   ├── process_events.py
 │   │   ├── process_sentiment.py
+│   │   ├── smoke_assistant.py
 │   │   ├── smoke_milestone3.py
 │   │   ├── smoke_providers.py
 │   │   └── validate_providers.py
@@ -155,6 +173,8 @@ FinSentinal/
 │       ├── test_gdelt_gkg_adapter.py
 │       ├── test_health.py
 │       ├── test_integrations_common.py
+│       ├── test_knowledge_coverage_and_evaluation.py
+│       ├── test_multi_agent_orchestration.py
 │       ├── test_news_persistence_and_ingestion.py
 │       ├── test_nse_mcp_adapter.py
 │       ├── test_portfolios_and_exposure.py
